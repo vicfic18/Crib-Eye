@@ -293,45 +293,29 @@ def build_entity_timeseries(
 
 
 def extract_tsfresh_features(timeseries_df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Run tsfresh feature extraction with MinimalFCParameters on the
-    entity-windowed time-series DataFrame.
-
-    Returns a DataFrame with one row per entity-window (indexed by `id`)
-    and ~240 feature columns (6 signals × ~40 minimal features each).
-    """
     if timeseries_df.empty:
-        print("  [feature_extraction] Empty time-series, skipping extraction")
         return pd.DataFrame()
 
-    signal_columns = [
-        "event_count",
-        "unique_actions",
-        "unique_source_ips",
-        "unique_regions",
-        "unique_targets",
-        "write_ratio",
-    ]
+    # The Security Logic: Map specific columns to specific math
+    # This prevents 'tsfresh' from guessing and creating noise
+    security_logic = {
+        "event_count": {"maximum": None, "sum_values": None},
+        "unique_actions": {"maximum": None},
+        "unique_source_ips": {"maximum": None},
+        "write_ratio": {"maximum": None, "mean": None}
+    }
 
     features_df = extract_features(
         timeseries_df,
         column_id="id",
         column_sort="time",
-        column_value=None,  # multiple signal columns
-        default_fc_parameters=MinimalFCParameters(),
-        n_jobs=0,  # single-threaded to avoid multiprocessing overhead
+        kind_to_fc_parameters=security_logic, # <--- CRITICAL CHANGE HERE
+        n_jobs=0,
         disable_progressbar=True,
     )
 
-    # Replace NaN/Inf with 0 so PyOD doesn't choke
     impute(features_df)
-
-    print(
-        f"  [feature_extraction] Extracted {features_df.shape[1]} features "
-        f"for {features_df.shape[0]} entity-windows"
-    )
     return features_df
-
 
 # ── 4. Store feature vectors in Elasticsearch ─────────────────────────────────
 
