@@ -6,7 +6,8 @@ services:
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false # Disabled for local testing simplicity
-      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      # - "ES_JAVA_OPTS=-Xms512m -Xmx512m" # option varg had
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g" # option udhay had
     ports:
       - "9200:9200"
     volumes:

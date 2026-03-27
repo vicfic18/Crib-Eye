@@ -1,0 +1,18 @@
+info:
+  name: testinsert
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: http:/localhost:9200/logs/_doc
+  body:
+    type: json
+    data: '{"event":"haha it works","timestamp":"2026-03-27T10:00:00"}'
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

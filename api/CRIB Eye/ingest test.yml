@@ -1,0 +1,22 @@
+info:
+  name: ingest test
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: http://127.0.0.1:8000/ingest
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - /home/vicfic/prog/hacks/barclays/Crib-Eye/logs_corpus/structured/cloud/datasets/attack_techniques/T1078/aws_createaccesskey/aws_cloudtrail_events.json
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
