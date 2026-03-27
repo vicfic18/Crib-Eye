@@ -1,0 +1,20 @@
+author: Rod Soto
+id: f936bf82-07dd-40f9-a04b-c8b392cafc97
+date: '2025-11-12'
+description: These datasets contain events related to suspicious executions of local LLM frameworks on endpoints, which may indicate installation and potential misuse or unauthorized activities.
+environment: attack_range
+directory: local_llms
+mitre_technique: []
+datasets:
+- name: sysmon_local_llms
+  path: /datasets/suspicious_behaviour/local_llms/sysmon_local_llms.log
+  source: XmlWinEventLog:Microsoft-Windows-Sysmon/Operational
+  sourcetype: XmlWinEventLog
+- name: 4688_local_llms
+  path: /datasets/suspicious_behaviour/local_llms/4688_local_llms.log
+  source: XmlWinEventLog:Microsoft-Windows-Sysmon/Operational
+  sourcetype: XmlWinEventLog
+- name: sysmon_dns
+  path: /datasets/suspicious_behaviour/local_llms/sysmon_dns.log
+  source: XmlWinEventLog:Security
+  sourcetype: XmlWinEventLog

@@ -1,0 +1,43 @@
+lane	subgroup	source_path	referenced_from	note
+docs	-	README.md	local-doc	top-level repo guide
+docs	-	prototype_dataset_subset_report.md	local-doc	curated shortlist for the hackathon prototype
+docs	-	environments/attack_range.md	local-doc	common dataset collection environment
+docs	-	environments/TEMPLATE.md	local-doc	environment metadata template
+docs	-	total_replay/readme.md	local-doc	replay workflow guide
+docs	-	bin/dataset_schema.json	local-doc	dataset metadata schema
+structured	cloud	datasets/attack_techniques/T1078/aws_createaccesskey	prototype_report	CloudTrail credential abuse dataset plus companion metadata
+structured	cloud	datasets/attack_techniques/T1526/kubernetes_kube_hunter	prototype_report	Kubernetes/cloud-native JSON dataset plus metadata
+structured	cloud	datasets/attack_techniques/T1537/aws_snapshot_exfil	prototype_report	OCSF-style AWS snapshot exfil dataset plus metadata
+structured	cloud	datasets/attack_techniques/T1562.008/aws_delete_security_services	prototype_report	AWS defense evasion dataset plus metadata
+structured	cloud	datasets/suspicious_behaviour/security_hub_ec2_spike	prototype_report	AWS finding stream plus metadata
+structured	identity_saas	datasets/attack_techniques/T1114/o365_export_pst_file	prototype_report	Microsoft 365 activity dataset plus metadata
+structured	identity_saas	datasets/attack_techniques/T1556/cisco_duo_bypass_2FA	prototype_report	Duo administrator activity dataset plus metadata
+structured	ai	datasets/m365_copilot	prototype_report	M365 Copilot CSV and companion access log metadata
+structured	ai	datasets/suspicious_behaviour/cisco_ai_defense_alerts	prototype_report	AI defense alert JSON dataset plus metadata
+unstructured	network_perimeter	datasets/cisco_secure_firewall_threat_defense/intrusion_event	prototype_report	Cisco Secure Firewall intrusion logs plus metadata
+unstructured	network_perimeter	datasets/cisco_secure_firewall_threat_defense/connection_event	prototype_report	Cisco Secure Firewall connection logs plus metadata
+unstructured	network_perimeter	datasets/cisco_asa/generic	prototype_report	Cisco ASA syslog dataset plus metadata
+unstructured	network_perimeter	datasets/cisco_network_visibility_module/cisco_nvm_flowdata	prototype_report	Network visibility KVP flow logs plus metadata
+unstructured	network_perimeter	datasets/attack_techniques/T1046/nmap	prototype_report	Reconnaissance flow logs plus metadata
+unstructured	network_perimeter	datasets/cisco_sd_wan/service_proxy_access	prototype_report	Proxy/access log example called out in the report
+unstructured	network_perimeter	datasets/suspicious_behaviour/unusual_data_download	prototype_report	CSV-like firewall traffic log example called out in the report
+unstructured	identity_saas	datasets/suspicious_behaviour/okta_account_takeover_risk_events	prototype_report	Okta risk events plus metadata
+unstructured	identity_saas	datasets/attack_techniques/T1621/o365_multiple_failed_mfa_requests	prototype_report	Office 365 MFA fatigue dataset plus metadata
+unstructured	alerts	datasets/suspicious_behaviour/alerts	prototype_report	Alert-object datasets including Defender ATP companion files
+unstructured	web_server	datasets/suspicious_behaviour/exchange_2016_iis	prototype_report	Exchange IIS dataset plus metadata
+unstructured	endpoint	datasets/suspicious_behaviour/linux_post_exploitation	prototype_report	Linux post-exploitation datasets plus metadata
+unstructured	endpoint	datasets/emerging_threats/react2shell	prototype_report	React2Shell logs plus metadata
+unstructured	endpoint	datasets/honeypots/pwsh	prototype_report	Large PowerShell honeypot log set
+unstructured	ai_agent	datasets/suspicious_behaviour/local_llms	prototype_report	Windows local-LLM process creation datasets plus metadata
+unstructured	ai_agent	datasets/mcp	prototype_report	MCP server request/response logs plus metadata
+unstructured	ai_agent	datasets/ollama	prototype_report	Ollama server logs plus metadata
+optional_artifacts	mixed_raw	datasets/attack_techniques/T1552.004/certutil_exe_certificate_extraction	prototype_report	Mixed raw dump called out as a later-stage parser stress test
+optional_artifacts	archive_examples	datasets/attack_techniques/T1027/atomic_red_team	prototype_report	Archive example referenced in the report
+optional_artifacts	malformed_metadata	datasets/attack_techniques/T1110.003/purplesharp_disabled_users_kerberos_xml	prototype_report	No-extension metadata example referenced in the report
+reference_examples	readme_examples	datasets/attack_techniques/T1003.001/atomic_red_team	README+prototype_report	README replay example and CAPAttack bundle example
+reference_examples	readme_examples	datasets/attack_techniques/T1003.003/atomic_red_team	README	README anatomy-of-a-dataset example
+unstructured	network_perimeter	datasets/attack_techniques/T1071.004/long_dns_query	second_review	DNS tunneling/C2 detection dataset (Sysmon DNS query events)
+unstructured	network_perimeter	datasets/attack_techniques/T1572/cobalt_strike	second_review	Cobalt Strike DNS beacon and C2 traffic
+unstructured	endpoint	datasets/attack_techniques/T1552.001/password_in_username	second_review	Linux PAM/SSH auth log with credential stuffing attempts
+unstructured	alerts	datasets/suspicious_behaviour/crowdstrike_stream/medium_alert	second_review	CrowdStrike Falcon EDR medium-severity alerts
+unstructured	alerts	datasets/suspicious_behaviour/crowdstrike_stream/high_risk_score	second_review	CrowdStrike Falcon EDR high risk score events

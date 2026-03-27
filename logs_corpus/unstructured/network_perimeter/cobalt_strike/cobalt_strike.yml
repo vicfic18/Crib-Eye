@@ -1,0 +1,15 @@
+author: Michael Haag
+id: cc9b2667-efc9-11eb-926b-550bf0943fbb
+date: '2021-02-22'
+description: DNS Beaconing using Cobalt Strike 4.2. Activity was generated using Attack
+  Range and Kali Linux. DNS Beaconing was performed using TXT and A records using
+  the domain - getbobspizza.com.
+environment: attack_range
+directory: cobalt_strike
+mitre_technique:
+- T1572
+datasets:
+- name: suricata_events
+  path: /datasets/attack_techniques/T1572/cobalt_strike/suricata_events.log
+  sourcetype: suricata
+  source: suricata
