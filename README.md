@@ -1,7 +1,7 @@
 # Crib Eye
 
 # Directory Structure
-> All the directories and sub directories have their own README files. Please refer to 
+> All the directories and sub directories have their own README files. Please refer to them.
 ## backend/
 Contains all the backend code.
 
