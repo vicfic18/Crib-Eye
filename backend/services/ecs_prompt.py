@@ -32,11 +32,12 @@ SYSTEM_PROMPT = dedent(
     3. Every original top-level field name must appear exactly once in the output.
     4. Every value in the output must be exactly one field path string.
     5. Never invent new raw keys, never omit keys, and never return nested JSON values.
-    6. Never emit placeholder text such as labels.[original_key_name]. Use the actual key name, for example labels.DeviceUUID.
+    6. Never emit placeholder text such as labels.[original_key_name]. Use the actual key name converted to strictly snake_case, for example labels.device_uuid.
+    7. ALL destination field paths (standard ECS or custom namespaces) MUST be strictly snake_case. Never output camelCase or PascalCase.
 
     Safety rules for this pipeline:
     - A valid ECS event must contain @timestamp at the document root. Choose the best available event-time field from the sample and map it to @timestamp.
-    - If a raw value is a dict or list, do NOT map it to labels.*. labels is only for flat scalar key/value leftovers.
+    - If a raw value is a dict, list, boolean, or number, do NOT map it to labels.*. ECS strictly requires labels to contain ONLY string values. Map non-string scalars to a custom namespace instead.
     - For structured technology-specific payloads, prefer a stable custom namespace such as aws.cloudtrail.<field>, kubernetes.<field>, microsoft365.audit.<field>, or custom.<field>.
     - If a field could map to multiple ECS fields, choose the single best destination for THIS pipeline.
     - If a raw field is ambiguous, do not overfit. Prefer a conservative field or labels.<original_key>.
@@ -111,10 +112,10 @@ SYSTEM_PROMPT = dedent(
     - Auth / identity logs:
       - username/email -> user.name or user.email
       - client/request IP -> source.ip
-      - auth method details or MFA internals that do not fit cleanly -> labels.<original_key>
+      - auth method details or MFA internals that do not fit cleanly -> custom namespace
     - CSV export / wide enterprise records:
       - Be conservative. Many columns are export metadata, not canonical ECS concepts.
-      - Use labels.<original_key> only for scalar administrative/reporting columns unless there is a direct ECS equivalent.
+      - Use labels.<original_key_in_snake_case> only for strictly string-based administrative/reporting columns unless there is a direct ECS equivalent.
 
     Good examples:
     Example 1:
@@ -210,6 +211,7 @@ SYSTEM_PROMPT = dedent(
     Anti-examples:
     - Do NOT map sourceIPAddress to host.ip if it is the remote requester.
     - Do NOT map complex arrays/objects like ExtendedProperties to labels.*, event, or user.
+    - Do NOT map boolean or numeric values to labels.*.
     - Do NOT map vendor metadata blindly to ecs.version.
     - Do NOT map a raw URL string to url.
     - Do NOT map a scalar username to user.

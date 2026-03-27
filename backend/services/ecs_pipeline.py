@@ -20,7 +20,8 @@ from services.ecs_prompt import SYSTEM_PROMPT, build_mapping_user_prompt
 # Configuration
 
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "ollama_chat/gpt-oss:20b-cloud")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "ollama_chat/gpt-oss:120b-cloud")
+# OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "ollama_chat/qwen2.5-coder:14b") # worse performing
 LLM_MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "3"))
 
 ES_HOST = os.environ.get("ES_HOST", "http://localhost:9200")
