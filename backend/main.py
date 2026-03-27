@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from api import ingest
+from api import features
 
 app = FastAPI(title="CRIB'S EYE API")
 
@@ -14,8 +15,10 @@ app.add_middleware(
 )
 
 app.include_router(ingest.router, prefix="/ingest", tags=["ingest"])
+app.include_router(features.router, prefix="/features", tags=["features"])
 
 
 @app.get("/health")
 async def health_check():
     return {"status": "ok"}
+
