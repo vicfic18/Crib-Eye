@@ -92,21 +92,25 @@ async def ingest_file(
                 try:
                     import litellm
 
-                    sample_json = json.dumps(first_record, indent=2)
-                    user_prompt = f"Map these keys to ECS: {sample_json}"
+                    user_prompt = ecs_pipeline.build_mapping_user_prompt(first_record)
 
                     response = litellm.completion(
                         model=ecs_pipeline.OLLAMA_MODEL,
                         api_base=ecs_pipeline.OLLAMA_BASE_URL,
                         messages=[
-                            {"role": "system", "content": ecs_pipeline._SYSTEM_PROMPT},
+                            {"role": "system", "content": ecs_pipeline.SYSTEM_PROMPT},
                             {"role": "user", "content": user_prompt},
                         ],
                         stream=False,
                         temperature=0,
                     )
                     raw_text = response.choices[0].message.content
-                    current_mapping = ecs_pipeline._extract_json_from_text(raw_text)
+                    current_mapping = ecs_pipeline._normalize_mapping(
+                        first_record,
+                        ecs_pipeline._extract_json_from_text(raw_text),
+                    )
+                    print("  [ingest.api] Normalized ECS mapping:")
+                    print(json.dumps(current_mapping, indent=2, sort_keys=True))
                     mapping_cache[signature] = current_mapping
 
                 except Exception as e:

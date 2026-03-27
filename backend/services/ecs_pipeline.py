@@ -15,6 +15,7 @@ from typing import TypedDict, Any
 import litellm
 from elasticsearch import Elasticsearch, helpers
 from langgraph.graph import StateGraph, START, END
+from services.ecs_prompt import SYSTEM_PROMPT, build_mapping_user_prompt
 
 # Configuration
 
@@ -196,20 +197,194 @@ def generate_signature(state: PipelineState) -> dict:
     return {"schema_signature": signature}
 
 
-# Node 3: llm_schema_mapper
+_ECS_FIELD_PATTERN = re.compile(r"^@?[a-z0-9_]+(?:\.[a-z0-9_]+)*$")
 
-_SYSTEM_PROMPT = (
-    "You are an expert security data engineer. "
-    "Your task is to map raw log fields to the Elastic Common Schema (ECS). "
-    "You will receive a sample JSON object representing a log record. "
-    "You must output a valid JSON dictionary where the keys are the original "
-    "field names from the sample, and the values are the closest matching "
-    "standard ECS field names (e.g., 'source.ip', 'event.action', 'user.name'). "
-    "If a field does not have a logical ECS equivalent, map it to "
-    "'labels.[original_key_name]'. "
-    "Output ONLY the JSON mapping dictionary. "
-    "Do not include markdown formatting, explanations, or backticks."
-)
+
+_ECS_ALLOWED_EVENT_TYPE_VALUES = {
+    "access",
+    "admin",
+    "allowed",
+    "change",
+    "connection",
+    "creation",
+    "deletion",
+    "denied",
+    "device",
+    "end",
+    "error",
+    "group",
+    "indicator",
+    "info",
+    "installation",
+    "protocol",
+    "start",
+    "user",
+}
+
+
+def _sanitize_custom_path_part(value: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
+    return cleaned or "payload"
+
+
+def _structured_fallback_target(sample_record: dict[str, Any], raw_key: str) -> str:
+    lowered_keys = {key.lower() for key in sample_record}
+    path_part = _sanitize_custom_path_part(raw_key)
+
+    if {
+        "awsregion",
+        "eventsource",
+    }.intersection(lowered_keys) or {
+        "useridentity",
+        "requestparameters",
+        "responseelements",
+    }.intersection(lowered_keys):
+        return f"aws.cloudtrail.{path_part}"
+
+    if any("kubernetes" in key for key in lowered_keys):
+        return f"kubernetes.{path_part}"
+
+    if {
+        "creationtime",
+        "workload",
+        "actoripaddress",
+        "extendedproperties",
+        "deviceproperties",
+    }.intersection(lowered_keys):
+        return f"microsoft365.audit.{path_part}"
+
+    return f"custom.{path_part}"
+
+
+def _looks_like_timestamp_field(key: str, value: Any) -> bool:
+    if isinstance(value, (dict, list)) or value is None:
+        return False
+
+    lowered_key = key.lower()
+    if any(token in lowered_key for token in ("timestamp", "time", "date", "created")):
+        return True
+
+    if isinstance(value, (int, float)):
+        return value > 0
+
+    if isinstance(value, str):
+        if re.search(r"\d{4}-\d{2}-\d{2}", value):
+            return True
+        if re.fullmatch(r"\d{10,13}", value):
+            return True
+
+    return False
+
+
+def _pick_best_timestamp_key(sample_record: dict[str, Any]) -> str | None:
+    best_key: str | None = None
+    best_score = -1
+
+    for key, value in sample_record.items():
+        if not _looks_like_timestamp_field(key, value):
+            continue
+
+        lowered_key = key.lower()
+        score = 10
+
+        if key == "@timestamp":
+            score += 100
+        if "timestamp" in lowered_key:
+            score += 90
+        if lowered_key.endswith("time") or "time" in lowered_key:
+            score += 75
+        if "created" in lowered_key:
+            score += 60
+        if "date" in lowered_key:
+            score += 50
+        if isinstance(value, str) and re.search(r"\d{4}-\d{2}-\d{2}", value):
+            score += 20
+
+        if score > best_score:
+            best_key = key
+            best_score = score
+
+    return best_key
+
+
+def _is_ecs_compatible_event_type_value(value: Any) -> bool:
+    if isinstance(value, str):
+        return value in _ECS_ALLOWED_EVENT_TYPE_VALUES
+
+    if isinstance(value, list) and value:
+        return all(
+            isinstance(item, str) and item in _ECS_ALLOWED_EVENT_TYPE_VALUES
+            for item in value
+        )
+
+    return False
+
+
+def _normalize_mapping(sample_record: dict[str, Any], raw_mapping: dict) -> dict[str, str]:
+    normalized: dict[str, str] = {}
+
+    for raw_key in sample_record:
+        sample_value = sample_record[raw_key]
+        target = raw_mapping.get(raw_key, f"labels.{raw_key}")
+
+        if not isinstance(target, str):
+            normalized[raw_key] = (
+                _structured_fallback_target(sample_record, raw_key)
+                if isinstance(sample_value, (dict, list))
+                else f"labels.{raw_key}"
+            )
+            continue
+
+        target = target.strip().strip("`").strip()
+        target = target.strip('"').strip("'").strip()
+
+        if not target:
+            normalized[raw_key] = (
+                _structured_fallback_target(sample_record, raw_key)
+                if isinstance(sample_value, (dict, list))
+                else f"labels.{raw_key}"
+            )
+            continue
+
+        if target in {"labels", "label"} or "original_key_name" in target:
+            normalized[raw_key] = (
+                _structured_fallback_target(sample_record, raw_key)
+                if isinstance(sample_value, (dict, list))
+                else f"labels.{raw_key}"
+            )
+            continue
+
+        if target.startswith("labels."):
+            normalized[raw_key] = (
+                _structured_fallback_target(sample_record, raw_key)
+                if isinstance(sample_value, (dict, list))
+                else target
+            )
+            continue
+
+        candidate = target.lower()
+        if not _ECS_FIELD_PATTERN.fullmatch(candidate):
+            normalized[raw_key] = (
+                _structured_fallback_target(sample_record, raw_key)
+                if isinstance(sample_value, (dict, list))
+                else f"labels.{raw_key}"
+            )
+            continue
+
+        if candidate == "event.type" and not _is_ecs_compatible_event_type_value(
+            sample_value
+        ):
+            normalized[raw_key] = "event.action"
+            continue
+
+        normalized[raw_key] = candidate
+
+    if "@timestamp" not in normalized.values():
+        timestamp_key = _pick_best_timestamp_key(sample_record)
+        if timestamp_key is not None:
+            normalized[timestamp_key] = "@timestamp"
+
+    return normalized
 
 
 def _extract_json_from_text(text: str) -> dict:
@@ -223,8 +398,7 @@ def _extract_json_from_text(text: str) -> dict:
 
 def llm_schema_mapper(state: PipelineState) -> dict:
     sample_record = state["parsed_records"][0]
-    sample_record_json = json.dumps(sample_record, indent=2)
-    user_prompt = f"Map these keys to ECS: {sample_record_json}"
+    user_prompt = build_mapping_user_prompt(sample_record)
 
     mapping: dict | None = None
     last_error: Exception | None = None
@@ -235,14 +409,18 @@ def llm_schema_mapper(state: PipelineState) -> dict:
                 model=OLLAMA_MODEL,
                 api_base=OLLAMA_BASE_URL,
                 messages=[
-                    {"role": "system", "content": _SYSTEM_PROMPT},
+                    {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user_prompt},
                 ],
                 stream=False,
                 temperature=0,
             )
             raw_text = response.choices[0].message.content
-            mapping = _extract_json_from_text(raw_text)
+            mapping = _normalize_mapping(
+                sample_record, _extract_json_from_text(raw_text)
+            )
+            print("  [llm_schema_mapper] Normalized ECS mapping:")
+            print(json.dumps(mapping, indent=2, sort_keys=True))
             break
         except (json.JSONDecodeError, ValueError) as exc:
             last_error = exc
