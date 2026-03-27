@@ -270,9 +270,9 @@ def _safe_unflatten(flat_dict: dict) -> dict:
     """
     unflattened = {}
     for key, value in flat_dict.items():
-        parts = key.split('.')
+        parts = key.split(".")
         current = unflattened
-        
+
         # Traverse all parts except the last one
         for part in parts[:-1]:
             if part not in current:
@@ -282,7 +282,7 @@ def _safe_unflatten(flat_dict: dict) -> dict:
                 # Push the string into a 'value' key so it becomes an object
                 current[part] = {"value": current[part]}
             current = current[part]
-        
+
         # Set the final leaf node
         final_key = parts[-1]
         if final_key in current and isinstance(current[final_key], dict):
@@ -290,7 +290,7 @@ def _safe_unflatten(flat_dict: dict) -> dict:
             current[final_key]["value"] = value
         else:
             current[final_key] = value
-            
+
     return unflattened
 
 
@@ -306,11 +306,18 @@ def transform_to_ecs(state: PipelineState) -> dict:
 
     for record in state["parsed_records"]:
         # 1. Map to flat dotted keys (your existing logic)
-        flat_ecs_record = {mapping.get(k, f"labels.{k}"): v for k, v in record.items()}
-        
+        flat_ecs_record = {}
+        for k, v in record.items():
+            mapped_key = mapping.get(k, f"labels.{k}")
+            # ECS labels are strictly string-to-string. Stringify complex objects in labels.
+            # Prefix with __JSON__: to prevent ES from auto-parsing JSON-like strings.
+            if mapped_key.startswith("labels.") and isinstance(v, (dict, list)):
+                v = "__JSON__:" + json.dumps(v)
+            flat_ecs_record[mapped_key] = v
+
         # 2. Unflatten and resolve collisions safely
         safe_record = _safe_unflatten(flat_ecs_record)
-        
+
         ecs_records.append(safe_record)
 
     return {"ecs_records": ecs_records}
@@ -382,7 +389,7 @@ def bulk_insert(es: Elasticsearch, index: str, records: list[dict]) -> tuple[int
         max_retries=3,
         raise_on_error=False,
     )
-    
+
     # Catch and print the exact reason Elasticsearch rejected the logs
     if failed:
         print("\n[Elasticsearch Insert Errors] Sample of failures:")

@@ -122,12 +122,17 @@ async def ingest_file(
             yield f"data: {json.dumps({'step': 'transform_to_ecs', 'status': 'started'})}\n\n"
             await asyncio.sleep(0)
 
-            ecs_records = []
-            for record in records:
-                ecs_record = {
-                    current_mapping.get(k, f"labels.{k}"): v for k, v in record.items()
-                }
-                ecs_records.append(ecs_record)
+            transform_state = {
+                "file_path": "upload",
+                "content": content,
+                "parsed_records": records,
+                "schema_signature": signature,
+                "mapping_cache": mapping_cache,
+                "current_mapping": current_mapping,
+                "ecs_records": [],
+            }
+            transform_result = ecs_pipeline.transform_to_ecs(transform_state)
+            ecs_records = transform_result["ecs_records"]
 
             step_times["transform_to_ecs"] = time.time() - trans_start
             yield f"data: {json.dumps({'step': 'transform_to_ecs', 'status': 'done', 'ecs_count': len(ecs_records), 'elapsed_ms': int(step_times['transform_to_ecs'] * 1000)})}\n\n"
