@@ -10,7 +10,7 @@ On bad LLM JSON : Retry up to 3 times, then raise RuntimeError
 Setup
 -----
     pip install langgraph litellm
-    ollama pull gpt-oss:20b-cloud   # run once
+    ollama pull gpt-oss:120b-cloud   # run once
     # Make sure `ollama serve` is running (default: http://localhost:11434)
 """
 
@@ -30,7 +30,7 @@ from langgraph.graph import StateGraph, START, END
 # LiteLLM / Ollama configuration
 # ─────────────────────────────────────────────────────────────────────────────
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL    = os.environ.get("OLLAMA_MODEL",    "ollama_chat/gpt-oss:20b-cloud")
+OLLAMA_MODEL    = os.environ.get("OLLAMA_MODEL",    "ollama_chat/gpt-oss:120b-cloud")
 LLM_MAX_RETRIES = 3
 
 # ─────────────────────────────────────────────────────────────────────────────

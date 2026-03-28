@@ -1,0 +1,80 @@
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "tailwindcss";
+
+:root {
+  --bg-0: #121c22;
+  --bg-1: #18262d;
+  --surface-0: #142127;
+  --surface-1: #17252d;
+  --surface-2: #1b2a33;
+  --line: #72edc7;
+  --line-soft: #30444f;
+  --text: #f1f6f4;
+  --muted: #a1b6af;
+  --font-sans: "Geist Variable", "Segoe UI", sans-serif;
+  --font-mono: "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  --background: 201 31% 11%;
+  --foreground: 156 18% 95%;
+  --card: 200 31% 12%;
+  --card-foreground: 156 18% 95%;
+  --popover: 201 31% 11%;
+  --popover-foreground: 156 18% 95%;
+  --primary: 162 76% 62%;
+  --primary-foreground: 180 57% 10%;
+  --secondary: 204 28% 22%;
+  --secondary-foreground: 156 18% 95%;
+  --muted-foreground: 159 17% 72%;
+  --accent: 204 28% 22%;
+  --accent-foreground: 156 18% 95%;
+  --destructive: 349 62% 67%;
+  --border: 201 24% 24%;
+  --input: 201 24% 24%;
+  --ring: 162 76% 62%;
+  --radius: 0rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+*:not(.status-dot) {
+  border-radius: 0 !important;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: linear-gradient(180deg, #10191e, #1a2830);
+  color: var(--text);
+  letter-spacing: 0.01em;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin: 0;
+}
+
+[data-slot="button"] {
+  border-radius: 0 !important;
+}
+
+input,
+button,
+textarea,
+select {
+  font: inherit;
+}

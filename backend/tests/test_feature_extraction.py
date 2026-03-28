@@ -124,6 +124,18 @@ class TestBuildEntityTimeseries:
         entities = ts_df["id"].str.rsplit("__W", n=1).str[0].unique()
         assert len(entities) == 2, f"Expected 2 entities, got {len(entities)}"
 
+    def test_sparse_long_timeline_only_builds_occupied_windows(self):
+        logs = [
+            _make_ecs_log(timestamp="2021-01-01T00:00:00Z", user_name="user_a"),
+            _make_ecs_log(timestamp="2021-12-31T23:59:00Z", user_name="user_a"),
+        ]
+
+        ts_df = build_entity_timeseries(logs, window_minutes=5, sub_interval_minutes=1)
+
+        # Two occupied windows, each expanded to 5 sub-interval rows.
+        assert ts_df["id"].nunique() == 2
+        assert len(ts_df) == 10
+
 
 class TestExtractFeatures:
     def test_feature_extraction(self):
@@ -146,8 +158,8 @@ class TestExtractFeatures:
         assert not features_df.empty
         # Should have one row per entity-window
         assert features_df.shape[0] > 0
-        # Should have many feature columns
-        assert features_df.shape[1] > 10
+        # security_logic currently extracts 6 deterministic features
+        assert features_df.shape[1] == 6
         # No NaN values after imputation
         assert features_df.isna().sum().sum() == 0
 
