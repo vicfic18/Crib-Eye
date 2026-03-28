@@ -12,7 +12,7 @@ from services.threat_classifier import (
     ES_CLASSIFY_INDEX,
 )
 from services.ecs_pipeline import get_es_client
-from services.attack_kb import get_mappings_for_cluster, clear_mappings
+
 
 router = APIRouter()
 
@@ -23,6 +23,7 @@ class BatchClassifyRequest(BaseModel):
 
 class DirectClassifyRequest(BaseModel):
     """Classify a cluster document directly without fetching from ES."""
+
     cluster: dict
     events: list[dict]
 
@@ -84,57 +85,49 @@ async def classify_direct(req: DirectClassifyRequest):
 @router.get("/results/{cluster_id}")
 async def get_classification_result(cluster_id: str):
     """
-    Fetch stored classification results for a cluster.
-    Checks both Elasticsearch and SQLite.
+    Fetch stored classification results for a cluster from Elasticsearch.
     """
-    # Try Elasticsearch first
     try:
         es = get_es_client()
-        if es.indices.exists(index=ES_CLASSIFY_INDEX):
-            try:
-                resp = es.get(index=ES_CLASSIFY_INDEX, id=cluster_id)
-                return {"source": "elasticsearch", "result": resp["_source"]}
-            except Exception:
-                pass
+        if not es.indices.exists(index=ES_CLASSIFY_INDEX):
+            raise HTTPException(
+                status_code=404,
+                detail=f"Classification index '{ES_CLASSIFY_INDEX}' not found",
+            )
+        resp = es.get(index=ES_CLASSIFY_INDEX, id=cluster_id)
+        return {"source": "elasticsearch", "result": resp["_source"]}
+    except HTTPException:
+        raise
     except ConnectionError:
-        pass
-
-    # Fall back to SQLite
-    mappings = get_mappings_for_cluster(cluster_id)
-    if mappings:
-        return {"source": "sqlite", "results": mappings}
-
-    raise HTTPException(
-        status_code=404,
-        detail=f"No classification results found for cluster '{cluster_id}'",
-    )
+        raise HTTPException(
+            status_code=503,
+            detail="Elasticsearch not reachable",
+        )
+    except Exception:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No classification results found for cluster '{cluster_id}'",
+        )
 
 
 @router.delete("/clear")
 async def clear_classifications():
-    """Delete all classification results from ES and SQLite."""
-    cleared_es = False
-    cleared_sqlite = 0
-
+    """Delete all classification results from Elasticsearch."""
     try:
         es = get_es_client()
         if es.indices.exists(index=ES_CLASSIFY_INDEX):
             es.indices.delete(index=ES_CLASSIFY_INDEX)
-            cleared_es = True
+            cleared = True
+        else:
+            cleared = False
     except ConnectionError:
-        pass
+        raise HTTPException(status_code=503, detail="Elasticsearch not reachable")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"ES clear failed: {e}")
 
-    try:
-        cleared_sqlite = clear_mappings()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"SQLite clear failed: {e}")
-
     return {
         "success": True,
-        "elasticsearch_cleared": cleared_es,
-        "sqlite_rows_deleted": cleared_sqlite,
+        "elasticsearch_cleared": cleared,
     }
 
 
