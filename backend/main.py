@@ -5,6 +5,7 @@ from api import ingest
 from api import features
 from api import classify
 from api import entities
+from api import playbook
 
 app = FastAPI(title="CRIB'S EYE API")
 
@@ -20,6 +21,7 @@ app.include_router(ingest.router, prefix="/ingest", tags=["ingest"])
 app.include_router(features.router, prefix="/features", tags=["features"])
 app.include_router(classify.router, prefix="/classify", tags=["classify"])
 app.include_router(entities.router, prefix="/api/v1/entities")
+app.include_router(playbook.router, prefix="/playbook", tags=["playbook"])
 
 
 @app.get("/health")

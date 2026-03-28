@@ -109,18 +109,41 @@ export type ClassifyResult = {
   results: ClassifyOneResult[]
 }
 
-const EASE: [number, number, number, number] = [0.4, 0, 0.2, 1]
-
-/** Minimum time (ms) to stay on a view before auto-advancing */
-const MIN_DWELL_MS = 3000
-
-/** Returns a promise that resolves after `ms` milliseconds, respecting abort signals */
-function dwell(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
-  })
+export type PlaybookIOC = {
+  type: string
+  value: string
+  note: string
+  evidence?: string[]
 }
+
+export type PlaybookStep = {
+  id: number
+  title: string
+  description: string
+  commands: string[]
+  evidence?: string[]
+}
+
+export type PlaybookMitreEntry = {
+  id: string
+  tactic: string
+  name: string
+}
+
+export type PlaybookData = {
+  generatedAt: string
+  severity: string
+  caseId: string
+  classification?: string
+  executiveSummary: string
+  mitreChain: PlaybookMitreEntry[]
+  affectedEntities: string[]
+  iocs: PlaybookIOC[]
+  remediationSteps: PlaybookStep[]
+  error?: string
+}
+
+const EASE: [number, number, number, number] = [0.4, 0, 0.2, 1]
 
 const pageVariants = {
   initial: (dir: number) => ({
@@ -162,9 +185,13 @@ export default function ThreatConsole() {
   // Upload history (in-memory)
   const [uploadHistory, setUploadHistory] = useState<LockerFile[]>([])
 
-  // Track visited steps for animation control
-  const [visitedSteps, setVisitedSteps] = useState<Set<number>>(new Set([0]))
+  // Track the highest step the pipeline has reached (for stepper clickability)
+  const [maxReachedStep, setMaxReachedStep] = useState(0)
+  // Track which steps have been shown (for skipping entry animations on revisit)
+  const [shownSteps, setShownSteps] = useState<Set<number>>(new Set([0]))
   const [isCurrentStepRevisit, setIsCurrentStepRevisit] = useState(false)
+  // Whether the user is manually browsing a previous step (pipeline shouldn't yank them)
+  const userBrowsingRef = useRef(false)
 
   // Pipeline state
   const [isRunning, setIsRunning] = useState(false)
@@ -187,27 +214,44 @@ export default function ThreatConsole() {
   // Classification data
   const [classifyResult, setClassifyResult] = useState<ClassifyResult | null>(null)
 
+  // Playbook data
+  const [playbookData, setPlaybookData] = useState<PlaybookData | null>(null)
+
   // Which pipeline phase is currently active (for showing loading states in views)
   const [activePhase, setActivePhase] = useState<string | null>(null)
 
-  const goToStep = useCallback(
+  // Navigate the user's view to a step
+  const navigateTo = useCallback(
     (next: number) => {
-      setIsCurrentStepRevisit(visitedSteps.has(next))
+      setIsCurrentStepRevisit(shownSteps.has(next))
       setDirection(next > currentStep ? 1 : -1)
       setCurrentStep(next)
-      setVisitedSteps((prev) => new Set([...prev, next]))
+      setShownSteps((prev) => new Set([...prev, next]))
     },
-    [currentStep, visitedSteps],
+    [currentStep, shownSteps],
   )
 
-  const handleStepClick = (step: number) => {
-    if (step <= Math.max(...visitedSteps)) {
-      if (abortRef.current && isRunning) {
-        // Don't cancel pipeline on navigation — allow background work
+  // Called by pipeline to advance the view — only moves the user if they're following along
+  const pipelineGoToStep = useCallback(
+    (next: number) => {
+      setMaxReachedStep((prev) => Math.max(prev, next))
+      if (!userBrowsingRef.current) {
+        navigateTo(next)
       }
-      goToStep(step)
-    }
-  }
+    },
+    [navigateTo],
+  )
+
+  // Called when user clicks a step in the stepper
+  const handleStepClick = useCallback(
+    (step: number) => {
+      if (step > maxReachedStep) return
+      // Mark as user-browsing if going to a step behind the pipeline's current front
+      userBrowsingRef.current = step < maxReachedStep
+      navigateTo(step)
+    },
+    [maxReachedStep, navigateTo],
+  )
 
   const handleNewUpload = useCallback((file: LockerFile) => {
     setUploadHistory((prev) => {
@@ -217,8 +261,9 @@ export default function ThreatConsole() {
   }, [])
 
   const handleViewAnalysis = useCallback(() => {
-    goToStep(4)
-  }, [goToStep])
+    userBrowsingRef.current = false
+    navigateTo(4)
+  }, [navigateTo])
 
   /* ── Pipeline Orchestrator ── */
   const runPipeline = useCallback(
@@ -238,11 +283,15 @@ export default function ThreatConsole() {
       setAnomalies([])
       setClusters([])
       setClassifyResult(null)
+      setPlaybookData(null)
+      setMaxReachedStep(0)
+      setShownSteps(new Set([0]))
+      userBrowsingRef.current = false
 
       try {
         // ── Phase 1: Ingest (SSE) ──
         setActivePhase('ingest')
-        goToStep(1)
+        pipelineGoToStep(1)
 
         const formData = new FormData()
         formData.append('file', file)
@@ -316,7 +365,7 @@ export default function ThreatConsole() {
 
         // ── Phase 2: Feature Extraction ──
         setActivePhase('features')
-        goToStep(2)
+        pipelineGoToStep(2)
 
         const featResp = await fetch(`${API_BASE_URL}/features/extract`, {
           method: 'POST',
@@ -360,7 +409,7 @@ export default function ThreatConsole() {
         )
 
         if (clusterIds.length > 0) {
-          goToStep(3)
+          pipelineGoToStep(3)
 
           const classResp = await fetch(`${API_BASE_URL}/classify/batch`, {
             method: 'POST',
@@ -372,8 +421,28 @@ export default function ThreatConsole() {
           const classData: ClassifyResult = await classResp.json()
           setClassifyResult(classData)
         } else {
-          goToStep(3)
+          pipelineGoToStep(3)
           setClassifyResult({ total: 0, successful: 0, results: [] })
+        }
+
+        // ── Phase 5: Playbook Generation ──
+        if (signal.aborted) return
+
+        if (clusterIds.length > 0) {
+          setActivePhase('playbook')
+          pipelineGoToStep(4)
+
+          const pbResp = await fetch(`${API_BASE_URL}/playbook/generate/batch`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cluster_ids: clusterIds }),
+            signal,
+          })
+          if (!pbResp.ok) throw new Error(`Playbook generation failed (${pbResp.status})`)
+          const pbData: PlaybookData = await pbResp.json()
+          setPlaybookData(pbData)
+        } else {
+          pipelineGoToStep(4)
         }
 
         setActivePhase(null)
@@ -387,7 +456,7 @@ export default function ThreatConsole() {
         if (abortRef.current === controller) abortRef.current = null
       }
     },
-    [goToStep],
+    [pipelineGoToStep],
   )
 
   const startAnalysis = useCallback(() => {
@@ -437,7 +506,12 @@ export default function ThreatConsole() {
       clusters={clusters}
       isLoading={activePhase === 'classify'}
     />,
-    <PlaybookView key="playbook" onReset={() => goToStep(0)} />,
+    <PlaybookView
+      key="playbook"
+      playbookData={playbookData}
+      isLoading={activePhase === 'playbook'}
+      onReset={() => { userBrowsingRef.current = false; navigateTo(0) }}
+    />,
   ]
 
   return (
@@ -463,7 +537,7 @@ export default function ThreatConsole() {
       </nav>
 
       {/* ── Stepper ── */}
-      <Stepper steps={STEPS} currentStep={currentStep} onStepClick={handleStepClick} highestVisited={Math.max(...visitedSteps)} />
+      <Stepper steps={STEPS} currentStep={currentStep} maxReachedStep={maxReachedStep} onStepClick={handleStepClick} />
 
       {/* ── Pipeline Error Banner ── */}
       {pipelineError && (

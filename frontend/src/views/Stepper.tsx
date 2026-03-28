@@ -6,20 +6,17 @@ interface Step {
 interface StepperProps {
   steps: Step[]
   currentStep: number
+  maxReachedStep: number
   onStepClick: (step: number) => void
-  highestVisited?: number
 }
 
-export default function Stepper({ steps, currentStep, onStepClick, highestVisited }: StepperProps) {
-  const maxVisited = highestVisited ?? currentStep
-
+export default function Stepper({ steps, currentStep, maxReachedStep, onStepClick }: StepperProps) {
   return (
     <div className="stepper">
       {steps.map((step, idx) => {
         const isActive = step.id === currentStep
-        const isCompleted = step.id < currentStep
-        const isVisited = step.id <= maxVisited
-        const isClickable = isVisited
+        const isCompleted = step.id < maxReachedStep
+        const isClickable = step.id <= maxReachedStep
 
         return (
           <div className="stepper-node" key={step.id}>
@@ -38,7 +35,7 @@ export default function Stepper({ steps, currentStep, onStepClick, highestVisite
                 {String(step.id).padStart(2, '0')}
               </span>
               <span
-                className={`stepper-label${isActive ? ' active' : ''}${isCompleted || isVisited ? ' completed' : ''}`}
+                className={`stepper-label${isActive ? ' active' : ''}${isCompleted ? ' completed' : ''}`}
               >
                 {step.label}
               </span>

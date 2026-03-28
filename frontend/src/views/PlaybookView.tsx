@@ -1,115 +1,95 @@
 import { motion } from 'framer-motion'
-import { Download, RotateCcw, AlertTriangle } from 'lucide-react'
+import { Download, RotateCcw, AlertTriangle, Loader } from 'lucide-react'
+import type { PlaybookData } from './ThreatConsole'
 
 /* ─────────────────────────────────────────
-   Mock Data  (swap with live API data later)
+   Props
 ───────────────────────────────────────── */
-const REPORT = {
-  title: 'Automated Incident Response Playbook',
-  subtitle: 'CRIB Eyes Threat Analysis Console · Barclays HACK-O-HIRE 2026',
-  generatedAt: new Date().toLocaleString('en-GB', {
-    day: '2-digit', month: 'long', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-    hour12: false,
-  }),
-  severity: 'CRITICAL' as const,
-  caseId: 'INC-2024-0315-001',
-  classification: 'CONFIDENTIAL — INTERNAL USE ONLY',
+interface PlaybookViewProps {
+  playbookData: PlaybookData | null
+  isLoading: boolean
+  onReset?: () => void
+}
 
-  executiveSummary:
-    'Analysis of ingested telemetry indicates a coordinated brute-force attack originating from two external IP addresses (203.0.113.99 and 185.220.101.47) that resulted in successful Initial Access via SSH on prod-server. The threat actor subsequently performed credential dumping via Invoke-Mimikatz on ws-prod-07, leveraged the obtained credentials for Lateral Movement across the internal subnet, and exfiltrated data over a suspected DNS-tunneling channel. The full attack chain maps to three MITRE ATT\&CK techniques (T1110, T1003, T1041) across four compromised assets.',
+/* ─────────────────────────────────────────
+   Severity badge color
+───────────────────────────────────────── */
+function severityColor(severity: string): string {
+  switch (severity.toUpperCase()) {
+    case 'CRITICAL': return 'var(--red, #ef4444)'
+    case 'HIGH':     return 'var(--orange, #f97316)'
+    case 'MEDIUM':   return 'var(--yellow, #eab308)'
+    default:         return 'var(--muted, #888)'
+  }
+}
 
-  mitreChain: [
-    { id: 'T1110', tactic: 'Initial Access',    name: 'Brute Force' },
-    { id: 'T1003', tactic: 'Credential Access', name: 'OS Credential Dumping' },
-    { id: 'T1570', tactic: 'Lateral Movement',  name: 'Lateral Tool Transfer' },
-    { id: 'T1041', tactic: 'Exfiltration',      name: 'Exfil Over C2 Channel' },
-  ],
-
-  affectedEntities: [
-    'user.name::root',
-    'user.name::deploy',
-    'source.ip::203.0.113.99',
-    'source.ip::185.220.101.47',
-    'host::ws-prod-07',
-    'host::prod-server',
-    'process::powershell.exe',
-  ],
-
-  iocs: [
-    { type: 'IP',      value: '203.0.113.99',            note: 'Primary attacker IP — brute force source' },
-    { type: 'IP',      value: '185.220.101.47',           note: 'Secondary attacker IP — Tor exit node' },
-    { type: 'HASH',    value: 'a3f1b9d2c8e4f6a7',         note: 'Mimikatz variant — ws-prod-07' },
-    { type: 'DOMAIN',  value: 'c2-relay.darkhosting.io',  note: 'Suspected DNS tunnel endpoint' },
-    { type: 'PROCESS', value: 'powershell.exe (PID 1024)', note: 'Credential dumping process' },
-  ],
-
-  remediationSteps: [
-    {
-      id: 1,
-      title: 'Isolate the compromised hosts immediately',
-      description: 'Drop all inbound traffic from the known attacker IPs at the network perimeter to prevent further access or command-and-control activity.',
-      commands: [
-        'iptables -A INPUT -s 203.0.113.99 -j DROP',
-        'iptables -A INPUT -s 185.220.101.47 -j DROP',
-      ],
-    },
-    {
-      id: 2,
-      title: 'Revoke and rotate all compromised credentials',
-      description: 'Immediately lock the affected local accounts and force a password reset for all privileged users who may have been exposed.',
-      commands: [
-        'usermod -L root',
-        'usermod -L deploy',
-        'passwd -e root',
-      ],
-    },
-    {
-      id: 3,
-      title: 'Terminate the active PowerShell session on ws-prod-07',
-      description: 'Kill the Mimikatz process, remove the executable, and quarantine the host from the domain controller to prevent further credential exposure.',
-      commands: [
-        'Stop-Process -Id 1024 -Force',
-        'netsh advfirewall set allprofiles state on',
-      ],
-    },
-    {
-      id: 4,
-      title: 'Block known C2 domains and DNS exfiltration channels',
-      description: 'Apply firewall egress rules to restrict outbound DNS traffic to trusted internal resolvers only, disrupting any active DNS-tunneling channel.',
-      commands: [
-        'iptables -A OUTPUT -p udp --dport 53 -d 0.0.0.0/0 ! -d 10.0.0.53 -j DROP',
-      ],
-    },
-    {
-      id: 5,
-      title: 'Preserve forensic artefacts prior to remediation',
-      description: 'Capture memory dumps and full disk images from all compromised hosts before any cleanup activities begin. Retain all relevant logs in the SIEM for a minimum of 90 days.',
-      commands: [
-        'avml /mnt/evidence/ws-prod-07-mem.lime',
-        'dd if=/dev/sda of=/mnt/evidence/ws-prod-07-disk.img bs=64K',
-      ],
-    },
-    {
-      id: 6,
-      title: 'Conduct post-incident review and harden attack surface',
-      description: 'Schedule a war-room debrief within 24 hours. Update IDS/IPS signatures based on IOCs identified in this report. Disable password-based SSH authentication on all externally reachable hosts and enforce key-based access exclusively.',
-      commands: [],
-    },
-  ],
+/* ─────────────────────────────────────────
+   Format citation text — replaces [log: X] and [cluster: Y] with styled spans
+───────────────────────────────────────── */
+function formatCitations(text: string) {
+  const parts = text.split(/(\[(?:log|cluster):\s*[^\]]+\])/g)
+  return parts.map((part, i) => {
+    if (/^\[(?:log|cluster):/.test(part)) {
+      return (
+        <code key={i} className="pb-inline-code" style={{ fontSize: '0.82em' }}>
+          {part}
+        </code>
+      )
+    }
+    return part
+  })
 }
 
 /* ─────────────────────────────────────────
    Main View
 ───────────────────────────────────────── */
-interface PlaybookViewProps {
-  onReset?: () => void
-}
+export default function PlaybookView({ playbookData, isLoading, onReset }: PlaybookViewProps) {
+  /* ── Loading state ── */
+  if (isLoading || !playbookData) {
+    return (
+      <div className="pb-outer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 16,
+            color: 'var(--muted)',
+          }}
+        >
+          <Loader size={28} className="spin" style={{ animation: 'spin 1.2s linear infinite', color: '#1a2a3a' }} />
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: '#1a2a3a' }}>
+            {isLoading ? 'Generating incident playbook...' : 'No playbook data available'}
+          </span>
+          {isLoading && (
+            <span style={{ fontSize: 11, color: '#2d4a5c', opacity: 0.8 }}>
+              Synthesizing evidence and building remediation plan
+            </span>
+          )}
+        </motion.div>
+      </div>
+    )
+  }
 
-export default function PlaybookView({ onReset }: PlaybookViewProps) {
+  const report = playbookData
+
+  const generatedAtFormatted = (() => {
+    try {
+      return new Date(report.generatedAt).toLocaleString('en-GB', {
+        day: '2-digit', month: 'long', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: false,
+      })
+    } catch {
+      return report.generatedAt
+    }
+  })()
+
   return (
     <div className="pb-outer">
-      {/* ── Toolbar — sits above the document, stays in app chrome ── */}
+      {/* ── Toolbar ── */}
       <div className="pb-toolbar no-print">
         <div className="pb-toolbar-left">
           {onReset && (
@@ -139,27 +119,29 @@ export default function PlaybookView({ onReset }: PlaybookViewProps) {
       >
         {/* Cover / Header */}
         <div className="pb-cover">
-          <div className="pb-cover-classification">{REPORT.classification}</div>
-          <h1 className="pb-cover-title">{REPORT.title}</h1>
-          <div className="pb-cover-subtitle">{REPORT.subtitle}</div>
+          <div className="pb-cover-classification">
+            {report.classification || 'CONFIDENTIAL — INTERNAL USE ONLY'}
+          </div>
+          <h1 className="pb-cover-title">Automated Incident Response Playbook</h1>
+          <div className="pb-cover-subtitle">CRIB Eyes Threat Analysis Console</div>
 
           <div className="pb-cover-meta">
             <table className="pb-meta-table">
               <tbody>
                 <tr>
                   <td className="pb-meta-key">Case Reference</td>
-                  <td className="pb-meta-val">{REPORT.caseId}</td>
+                  <td className="pb-meta-val">{report.caseId}</td>
                 </tr>
                 <tr>
                   <td className="pb-meta-key">Generated</td>
-                  <td className="pb-meta-val">{REPORT.generatedAt}</td>
+                  <td className="pb-meta-val">{generatedAtFormatted}</td>
                 </tr>
                 <tr>
                   <td className="pb-meta-key">Severity</td>
                   <td className="pb-meta-val">
-                    <span className="pb-severity-inline">
+                    <span className="pb-severity-inline" style={{ color: severityColor(report.severity) }}>
                       <AlertTriangle size={11} />
-                      {REPORT.severity}
+                      {report.severity}
                     </span>
                   </td>
                 </tr>
@@ -177,104 +159,117 @@ export default function PlaybookView({ onReset }: PlaybookViewProps) {
         {/* ── 1. Executive Summary ── */}
         <div className="pb-section">
           <h2 className="pb-section-heading">1. Executive Summary</h2>
-          <p className="pb-body-text">{REPORT.executiveSummary}</p>
+          <p className="pb-body-text">{formatCitations(report.executiveSummary)}</p>
         </div>
 
         {/* ── 2. Attack Chain ── */}
-        <div className="pb-section">
-          <h2 className="pb-section-heading">2. MITRE ATT&CK Kill Chain</h2>
-          <p className="pb-body-text pb-body-text-sm">
-            The following MITRE ATT&CK techniques were identified in chronological order of execution:
-          </p>
-          <table className="pb-data-table">
-            <thead>
-              <tr>
-                <th>Technique ID</th>
-                <th>Tactic</th>
-                <th>Technique Name</th>
-              </tr>
-            </thead>
-            <tbody>
-              {REPORT.mitreChain.map((t) => (
-                <tr key={t.id}>
-                  <td className="pb-mono">{t.id}</td>
-                  <td>{t.tactic}</td>
-                  <td>{t.name}</td>
+        {report.mitreChain.length > 0 && (
+          <div className="pb-section">
+            <h2 className="pb-section-heading">2. MITRE ATT&CK Kill Chain</h2>
+            <p className="pb-body-text pb-body-text-sm">
+              The following MITRE ATT&CK techniques were identified in chronological order of execution:
+            </p>
+            <table className="pb-data-table">
+              <thead>
+                <tr>
+                  <th>Technique ID</th>
+                  <th>Tactic</th>
+                  <th>Technique Name</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {report.mitreChain.map((t) => (
+                  <tr key={t.id}>
+                    <td className="pb-mono">{t.id}</td>
+                    <td>{t.tactic}</td>
+                    <td>{t.name}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {/* ── 3. Affected Entities ── */}
-        <div className="pb-section">
-          <h2 className="pb-section-heading">3. Affected Entities</h2>
-          <p className="pb-body-text pb-body-text-sm">
-            The following entities were identified as compromised or directly involved in the attack chain:
-          </p>
-          <ul className="pb-entity-list">
-            {REPORT.affectedEntities.map((e) => (
-              <li key={e} className="pb-entity-item">
-                <code className="pb-inline-code">{e}</code>
-              </li>
-            ))}
-          </ul>
-        </div>
+        {report.affectedEntities.length > 0 && (
+          <div className="pb-section">
+            <h2 className="pb-section-heading">3. Affected Entities</h2>
+            <p className="pb-body-text pb-body-text-sm">
+              The following entities were identified as compromised or directly involved in the attack chain:
+            </p>
+            <ul className="pb-entity-list">
+              {report.affectedEntities.map((e) => (
+                <li key={e} className="pb-entity-item">
+                  <code className="pb-inline-code">{e}</code>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* ── 4. Indicators of Compromise ── */}
-        <div className="pb-section">
-          <h2 className="pb-section-heading">4. Indicators of Compromise (IOCs)</h2>
-          <table className="pb-data-table">
-            <thead>
-              <tr>
-                <th>Type</th>
-                <th>Value</th>
-                <th>Description</th>
-              </tr>
-            </thead>
-            <tbody>
-              {REPORT.iocs.map((ioc) => (
-                <tr key={ioc.value}>
-                  <td className="pb-mono">{ioc.type}</td>
-                  <td className="pb-mono">{ioc.value}</td>
-                  <td>{ioc.note}</td>
+        {report.iocs.length > 0 && (
+          <div className="pb-section">
+            <h2 className="pb-section-heading">4. Indicators of Compromise (IOCs)</h2>
+            <table className="pb-data-table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Value</th>
+                  <th>Description</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {report.iocs.map((ioc) => (
+                  <tr key={ioc.value}>
+                    <td className="pb-mono">{ioc.type}</td>
+                    <td className="pb-mono">{ioc.value}</td>
+                    <td>{ioc.note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {/* ── 5. Remediation Steps ── */}
-        <div className="pb-section">
-          <h2 className="pb-section-heading">5. Remediation Steps</h2>
-          <p className="pb-body-text pb-body-text-sm">
-            The following actions should be executed in the order listed. Steps marked with commands
-            should be performed by a qualified systems administrator.
-          </p>
+        {report.remediationSteps.length > 0 && (
+          <div className="pb-section">
+            <h2 className="pb-section-heading">5. Remediation Steps</h2>
+            <p className="pb-body-text pb-body-text-sm">
+              The following actions should be executed in the order listed. Steps marked with commands
+              should be performed by a qualified systems administrator.
+            </p>
 
-          {REPORT.remediationSteps.map((step) => (
-            <div key={step.id} className="pb-step">
-              <h3 className="pb-step-heading">
-                {step.id}.{'\u00A0'}{step.title}
-              </h3>
-              <p className="pb-body-text">{step.description}</p>
-              {step.commands.length > 0 && (
-                <pre className="pb-code-block">
-                  {step.commands.map((cmd) => (
-                    <div key={cmd} className="pb-code-line">
-                      <span className="pb-code-prompt">$</span> {cmd}
-                    </div>
-                  ))}
-                </pre>
-              )}
-            </div>
-          ))}
-        </div>
+            {report.remediationSteps.map((step) => (
+              <div key={step.id} className="pb-step">
+                <h3 className="pb-step-heading">
+                  {step.id}.{'\u00A0'}{step.title}
+                </h3>
+                <p className="pb-body-text">{step.description}</p>
+                {step.commands.length > 0 && (
+                  <pre className="pb-code-block">
+                    {step.commands.map((cmd) => (
+                      <div key={cmd} className="pb-code-line">
+                        <span className="pb-code-prompt">$</span> {cmd}
+                      </div>
+                    ))}
+                  </pre>
+                )}
+                {step.evidence && step.evidence.length > 0 && (
+                  <div style={{ marginTop: 6, fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>
+                    Evidence: {step.evidence.join(', ')}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* ── Footer ── */}
         <div className="pb-doc-footer">
-          <span>Auto-generated by CRIB Eyes · Case {REPORT.caseId}</span>
-          <span>{REPORT.classification}</span>
+          <span>Auto-generated by CRIB Eyes · Case {report.caseId}</span>
+          <span>{report.classification || 'CONFIDENTIAL — INTERNAL USE ONLY'}</span>
         </div>
       </motion.div>
     </div>
