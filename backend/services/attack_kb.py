@@ -220,3 +220,106 @@ def get_d3fend_mappings(technique_id: str) -> list[dict]:
         }
         for r in rows
     ]
+
+
+# ── 8. Mitigations ──────────────────────────────────────────────────────────
+
+
+def get_mitigations_for_technique(technique_id: str) -> list[dict]:
+    """
+    Fetch all official MITRE mitigations for a technique, including the
+    technique-specific guidance from the 'mitigates' relationship.
+    """
+    conn = get_connection()
+    table_check = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='technique_mitigations'"
+    ).fetchone()
+    if not table_check:
+        return []
+
+    rows = conn.execute(
+        """SELECT m.mitigation_id, m.name, m.description AS general_description,
+                  m.url, tm.description AS technique_specific_guidance
+           FROM technique_mitigations tm
+           JOIN mitigations m ON m.mitigation_id = tm.mitigation_id
+           WHERE tm.technique_id = ?""",
+        (technique_id,),
+    ).fetchall()
+
+    return [
+        {
+            "mitigation_id": r["mitigation_id"],
+            "name": r["name"],
+            "description": r["general_description"] or "",
+            "technique_specific_guidance": r["technique_specific_guidance"] or "",
+            "url": r["url"] or "",
+        }
+        for r in rows
+    ]
+
+
+# ── 9. Detections ───────────────────────────────────────────────────────────
+
+
+def get_detections_for_technique(technique_id: str) -> list[dict]:
+    """
+    Fetch detection strategies for a technique from the 'detects' relationships.
+    """
+    conn = get_connection()
+    table_check = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='technique_detections'"
+    ).fetchone()
+    if not table_check:
+        return []
+
+    rows = conn.execute(
+        """SELECT detection_name, description
+           FROM technique_detections
+           WHERE technique_id = ?""",
+        (technique_id,),
+    ).fetchall()
+
+    return [
+        {
+            "name": r["detection_name"] or "",
+            "description": r["description"] or "",
+        }
+        for r in rows
+    ]
+
+
+# ── 10. URL helpers ─────────────────────────────────────────────────────────
+
+
+def get_technique_url(technique_id: str) -> str:
+    """Construct the MITRE ATT&CK URL for a technique ID."""
+    # Sub-techniques: T1059.001 -> techniques/T1059/001
+    if "." in technique_id:
+        parts = technique_id.split(".")
+        return f"https://attack.mitre.org/techniques/{parts[0]}/{parts[1]}"
+    return f"https://attack.mitre.org/techniques/{technique_id}"
+
+
+def get_mitigation_url(mitigation_id: str) -> str:
+    """Construct the MITRE ATT&CK URL for a mitigation ID."""
+    return f"https://attack.mitre.org/mitigations/{mitigation_id}"
+
+
+# ── 11. Full technique details ──────────────────────────────────────────────
+
+
+def get_technique_full(technique_id: str) -> dict | None:
+    """
+    Aggregate all available MITRE data for a technique:
+    technique info + mitigations + detections + D3FEND defenses + URLs.
+    """
+    tech = get_technique(technique_id)
+    if tech is None:
+        return None
+
+    tech["url"] = get_technique_url(technique_id)
+    tech["mitigations"] = get_mitigations_for_technique(technique_id)
+    tech["detections"] = get_detections_for_technique(technique_id)
+    tech["d3fend_defenses"] = get_d3fend_mappings(technique_id)
+
+    return tech
