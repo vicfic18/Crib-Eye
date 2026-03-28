@@ -54,7 +54,7 @@ def sniff_log_format(sample_lines):
         return "JSON"
     except json.JSONDecodeError:
         pass
-        
+
     # 3. Quick heuristic: starts with { or [
     first_char = next((c for c in sample_text if c.strip()), "")
     if first_char in ("{", "["):
@@ -220,6 +220,20 @@ def extract_data(state: PipelineState) -> dict:
 
 
 # Node 2: generate_signature
+
+
+def _build_unified_schema(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """
+    Merge all records into a single schema dict that contains every key
+    seen across all records. Preserves type info from the first non-None
+    value encountered for each key.
+    """
+    unified: dict[str, Any] = {}
+    for record in records:
+        for key, value in record.items():
+            if key not in unified:
+                unified[key] = value
+    return unified
 
 
 def generate_signature(state: PipelineState) -> dict:
@@ -496,7 +510,9 @@ def _is_ecs_compatible_event_type_value(value: Any) -> bool:
     return False
 
 
-def _normalize_mapping(sample_record: dict[str, Any], raw_mapping: dict) -> dict[str, Any]:
+def _normalize_mapping(
+    sample_record: dict[str, Any], raw_mapping: dict
+) -> dict[str, Any]:
     normalized: dict[str, Any] = {}
 
     for raw_key in sample_record:
@@ -602,7 +618,7 @@ def _extract_json_from_text(text: str) -> dict:
 
 
 def llm_schema_mapper(state: PipelineState) -> dict:
-    sample_record = state["parsed_records"][0]
+    sample_record = _build_unified_schema(state["parsed_records"])
     user_prompt = build_mapping_user_prompt(sample_record)
 
     mapping: dict | None = None
@@ -620,7 +636,7 @@ def llm_schema_mapper(state: PipelineState) -> dict:
                 stream=False,
                 temperature=0,
                 # Essential for 120B models on local hardware
-                timeout=600
+                timeout=600,
             )
             raw_text = response.choices[0].message.content
             mapping = _normalize_mapping(
@@ -630,7 +646,9 @@ def llm_schema_mapper(state: PipelineState) -> dict:
             print(json.dumps(mapping, indent=2, sort_keys=True))
             break
         except (json.JSONDecodeError, ValueError) as exc:
-            print(f"  [llm_schema_mapper] Attempt {attempt} failed to parse JSON: {exc}")
+            print(
+                f"  [llm_schema_mapper] Attempt {attempt} failed to parse JSON: {exc}"
+            )
             last_error = exc
         except Exception as exc:
             # Catching the 'unauthorized' here specifically to debug if it persists
@@ -691,7 +709,9 @@ def transform_to_ecs(state: PipelineState) -> dict:
 
     mapping = state["current_mapping"]
     ecs_records: list[dict] = []
-    timestamp_source_keys = _rank_timestamp_source_keys(state["parsed_records"], mapping)
+    timestamp_source_keys = _rank_timestamp_source_keys(
+        state["parsed_records"], mapping
+    )
 
     for record in state["parsed_records"]:
         # 1. Map to flat dotted keys
@@ -733,7 +753,9 @@ def transform_to_ecs(state: PipelineState) -> dict:
                 break
 
         if timestamp_value is None:
-            timestamp_value = _normalize_timestamp_value(flat_ecs_record.get("@timestamp"))
+            timestamp_value = _normalize_timestamp_value(
+                flat_ecs_record.get("@timestamp")
+            )
 
         if timestamp_value is None:
             flat_ecs_record.pop("@timestamp", None)
