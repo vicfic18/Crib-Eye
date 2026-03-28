@@ -8,7 +8,11 @@ http:
   url: http://localhost:8000/features/extract
   body:
     type: json
-    data: ""
+    data: |-
+      {
+        "time_from": "2026-03-20T00:00:00Z",
+        "window_size": "7d"
+      }
   auth: inherit
 
 settings:

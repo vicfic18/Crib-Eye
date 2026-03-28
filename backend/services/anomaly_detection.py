@@ -158,6 +158,7 @@ def detect_anomalies(
                     "entity": entity,
                     "anomaly_score": round(float(score), 6),
                     "label": 1,
+                    "features": X.iloc[idx].to_dict(),
                 }
             )
 
