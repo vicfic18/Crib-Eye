@@ -148,7 +148,7 @@ def detect_anomalies(
     )
     model.fit(X.values)
 
-    labels = model.labels_           # 0 = normal, 1 = anomalous
+    labels = model.labels_  # 0 = normal, 1 = anomalous
     scores = model.decision_scores_  # higher = more anomalous
 
     anomalies: list[dict[str, Any]] = []

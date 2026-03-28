@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Terminal, Braces, CheckCircle, AlertTriangle, Zap, Loader } from 'lucide-react'
 import type { IngestSSEEvent, EcsRecord } from './ThreatConsole'
@@ -37,8 +37,8 @@ const STATUS_COLORS: Record<string, string> = {
 /* ─────────────────────────────────────────
    JSON syntax highlighter (trusted backend data only)
 ───────────────────────────────────────── */
-function highlightJson(obj: EcsRecord): JSX.Element[] {
-  const lines: JSX.Element[] = []
+function highlightJson(obj: EcsRecord): React.JSX.Element[] {
+  const lines: React.JSX.Element[] = []
   const entries = Object.entries(obj)
 
   lines.push(<span key="open" style={{ color: '#5a7a8a' }}>{'{'}</span>)

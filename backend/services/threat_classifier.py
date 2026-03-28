@@ -1,20 +1,25 @@
 """
 Threat Classifier Service
 =========================
-Classifies anomaly clusters against the MITRE ATT&CK knowledge base
-using a LangGraph ReAct agent that actively queries the ATT&CK database
-to ground its classification in real technique descriptions.
+Scores anomaly clusters against the local MITRE ATT&CK knowledge base
+using generalized keyword-IDF overlap with generic priors (tactic order,
+data-source compatibility).
+
+No curated rules.  No hand-authored per-technique mappings.
+Scoring is uniform across all 691 techniques.
 
 The output enriches ECS events with threat.* fields and stores
 classification results in Elasticsearch.
 """
 
 import json
+import math
 import os
 import re
 from datetime import datetime, timezone
 from typing import Any
 
+import litellm
 from elasticsearch import Elasticsearch
 
 from services.ecs_pipeline import get_es_client
@@ -26,8 +31,12 @@ from services.attack_kb import (
 )
 
 
-# ── Configuration ───────────────────────────────────────────────���────────────
+# ── Configuration ────────────────────────────────────────────────────────────
 
+MIN_SCORE = float(os.environ.get("MIN_SCORE", "0.10"))
+LLM_FALLBACK_THRESHOLD = float(os.environ.get("LLM_FALLBACK_THRESHOLD", "0.30"))
+MAX_CANDIDATES = int(os.environ.get("MAX_CANDIDATES", "30"))
+MAX_RESULTS = int(os.environ.get("MAX_RESULTS", "5"))
 ES_CLUSTER_INDEX = os.environ.get("ES_CLUSTER_INDEX", "ecs-clusters")
 ES_CLASSIFY_INDEX = os.environ.get("ES_CLASSIFY_INDEX", "ecs-classifications")
 ES_LOG_INDEX = os.environ.get("ES_LOG_INDEX", "ecs-logs")
@@ -1036,7 +1045,268 @@ def fetch_cluster_events(
     return docs
 
 
-# ── 2. ECS enrichment ────────────────────────────────────────────────────────
+# ── 3. Scoring engine ───────────────────────────────────────────────────────
+
+
+def score_all_candidates(
+    event_keywords: list[str],
+    event_fields: set[str],
+    cluster: dict | None = None,
+) -> list[dict]:
+    """
+    Score techniques using:
+    1. Keyword-IDF overlap (primary signal)
+    2. Data-source compatibility bonus (generic prior)
+    3. Tactic sequence bonus (generic prior)
+    4. Kill-chain coherence + temporal score (from cluster)
+
+    Returns results sorted by raw_score descending.
+    """
+    # ── Step 1: Get candidates scored by keyword IDF ─────────────────────
+
+    candidates = score_candidates_by_keywords(event_keywords, limit=MAX_CANDIDATES)
+
+    if not candidates:
+        return []
+
+    print(f"  [threat_classifier] {len(candidates)} candidates from keyword IDF")
+
+    # ── Step 2: Apply generic priors ─────────────────────────────────────
+
+    cluster_tactics = cluster.get("detected_tactics", []) if cluster else []
+    # Context bonus requires real evidence:
+    # - Kill-chain bonus only applies when tactics have been detected (not all "unknown")
+    # - Temporal bonus only applies for multi-anomaly clusters with real temporal scores
+    anomaly_ids = cluster.get("anomaly_ids", []) if cluster else []
+    is_singleton = len(anomaly_ids) <= 1
+    has_real_tactics = bool(cluster_tactics)
+    kill_chain = (
+        (cluster.get("coherence_score", 0.0) if cluster else 0.0)
+        if (not is_singleton and has_real_tactics)
+        else 0.0
+    )
+    temporal = (
+        (cluster.get("temporal_score", 0.0) if cluster else 0.0)
+        if not is_singleton
+        else 0.0
+    )
+
+    results = []
+    for tech in candidates:
+        keyword_score = tech["keyword_score"]
+
+        # Data-source compatibility bonus
+        ds_bonus = compute_datasource_bonus(tech, event_fields)
+
+        # Tactic sequence bonus
+        seq_bonus = 0.0
+        if cluster_tactics:
+            sequences = get_sequences_for_technique(tech["technique_id"])
+            for seq in sequences:
+                if seq["prior_tactic"] in cluster_tactics:
+                    seq_bonus = seq["bonus"]
+                    break
+
+        # Cluster context bonuses
+        context_bonus = kill_chain * KILL_CHAIN_WEIGHT + temporal * TEMPORAL_WEIGHT
+
+        raw_score = keyword_score + ds_bonus + seq_bonus + context_bonus
+        confidence = min(raw_score, 1.0)
+
+        if confidence < MIN_SCORE:
+            continue
+
+        results.append(
+            {
+                "technique_id": tech["technique_id"],
+                "name": tech["name"],
+                "tactics": tech["tactics"],
+                "tactic_phases": tech["tactic_phases"],
+                "score": round(confidence, 4),
+                "raw_score": round(raw_score, 4),
+                "keyword_score": round(keyword_score, 4),
+                "ds_bonus": round(ds_bonus, 4),
+                "seq_bonus": round(seq_bonus, 4),
+                "context_bonus": round(context_bonus, 4),
+                "matched_keywords": tech["matched_keywords"],
+                "match_count": tech["match_count"],
+                "is_subtechnique": tech.get("is_subtechnique", False),
+                "method": "idf",
+            }
+        )
+
+    # ── Step 3: Sort, deduplicate, and normalize ──────────────────────────
+
+    # Sort by raw_score, prefer sub-techniques on ties
+    results.sort(
+        key=lambda x: (x["raw_score"], 1 if x["is_subtechnique"] else 0),
+        reverse=True,
+    )
+
+    # Deduplicate: drop parent if sub-technique scored within 10%
+    filtered: list[dict] = []
+    accepted_subs: set[str] = set()
+
+    for r in results:
+        tid = r["technique_id"]
+        if "." in tid:
+            parent = tid.split(".")[0]
+            accepted_subs.add(parent)
+            filtered.append(r)
+        else:
+            if tid in accepted_subs:
+                sub_scores = [
+                    f["raw_score"]
+                    for f in filtered
+                    if f["technique_id"].startswith(tid + ".")
+                ]
+                if sub_scores and max(sub_scores) >= r["raw_score"] * 0.9:
+                    continue
+            filtered.append(r)
+
+    # Compute meaningful absolute confidence using logistic scaling.
+    # raw_score is the sum of IDF weights + bonuses (unbounded).
+    # Map it to [0, 1] with a logistic curve centered at 1.0 (to avoid saturation)
+    # Steepness 3.0 allows raw scores of 1.7 to map to ~90% and 2.5 to ~98%
+    top = filtered[:MAX_RESULTS]
+    for r in top:
+        r["score"] = round(1.0 / (1.0 + math.exp(-3.0 * (r["raw_score"] - 1.0))), 4)
+
+    return top
+
+
+# ── 4. LLM fallback classifier ──────────────────────────────────────────────
+
+
+CLASSIFY_SYSTEM_PROMPT = """You are a cybersecurity threat analyst.
+Given a set of anomalous security events from a correlated incident cluster,
+identify the most likely MITRE ATT&CK technique(s) being used.
+
+You must output ONLY a valid JSON object with this structure:
+{
+  "techniques": [
+    {
+      "technique_id": "T1059.001",
+      "name": "PowerShell",
+      "tactic": "Execution",
+      "confidence": 0.85,
+      "explanation": "Why this technique matches the evidence"
+    }
+  ]
+}
+
+Rules:
+- Output valid JSON only. No prose. No markdown. No code fences.
+- Use real MITRE ATT&CK technique IDs.
+- Confidence must be 0.0 to 1.0.
+- Return at most 3 techniques.
+- Base your analysis on the observable evidence, not speculation.
+"""
+
+
+def _build_llm_classify_prompt(
+    cluster: dict,
+    events: list[dict],
+) -> str:
+    """Build the user prompt for LLM classification."""
+    cluster_summary = {
+        "cluster_id": cluster.get("cluster_id", "unknown"),
+        "anomaly_score": cluster.get("anomaly_score", 0),
+        "coherence_score": cluster.get("coherence_score", 0),
+        "entity_ids": cluster.get("entity_ids", []),
+    }
+
+    sampled_events = []
+    for evt in events[:10]:
+        trimmed = {}
+        for key in (
+            "@timestamp",
+            "event",
+            "process",
+            "user",
+            "source",
+            "destination",
+            "network",
+            "file",
+            "dns",
+            "cloud",
+        ):
+            val = evt.get(key)
+            if val:
+                trimmed[key] = val
+        sampled_events.append(trimmed)
+
+    return json.dumps(
+        {
+            "cluster": cluster_summary,
+            "sample_events": sampled_events,
+        },
+        indent=2,
+        default=str,
+    )
+
+
+def llm_classify(
+    cluster: dict,
+    events: list[dict],
+) -> list[dict]:
+    """
+    Call Ollama/litellm to classify when keyword scoring is too low.
+    Returns a list of technique matches.
+    """
+    user_prompt = _build_llm_classify_prompt(cluster, events)
+
+    for attempt in range(1, LLM_MAX_RETRIES + 1):
+        try:
+            response = litellm.completion(
+                model=LLM_MODEL,
+                api_base=LLM_BASE_URL,
+                messages=[
+                    {"role": "system", "content": CLASSIFY_SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+                stream=False,
+                temperature=0,
+            )
+            raw_text = response.choices[0].message.content
+            parsed = _extract_json_from_text(raw_text)
+
+            results = []
+            for tech in parsed.get("techniques", []):
+                results.append(
+                    {
+                        "technique_id": tech.get("technique_id", ""),
+                        "name": tech.get("name", ""),
+                        "tactics": [tech.get("tactic", "")],
+                        "tactic_phases": [],
+                        "score": round(float(tech.get("confidence", 0.5)), 4),
+                        "raw_score": round(float(tech.get("confidence", 0.5)), 4),
+                        "keyword_score": 0.0,
+                        "ds_bonus": 0.0,
+                        "seq_bonus": 0.0,
+                        "context_bonus": 0.0,
+                        "matched_keywords": [],
+                        "match_count": 0,
+                        "is_subtechnique": "." in tech.get("technique_id", ""),
+                        "method": "llm",
+                        "explanation": tech.get("explanation", ""),
+                    }
+                )
+
+            print(f"  [threat_classifier] LLM returned {len(results)} techniques")
+            return results
+
+        except (json.JSONDecodeError, ValueError) as exc:
+            print(f"  [threat_classifier] LLM attempt {attempt} parse error: {exc}")
+        except Exception as exc:
+            print(f"  [threat_classifier] LLM call failed: {exc}")
+            break
+
+    print("  [threat_classifier] LLM fallback failed, returning empty results")
+    return []
+
+
+# ── 5. ECS enrichment ───────────────────────────────────────────────────────
 
 
 def enrich_events(
@@ -1189,9 +1459,11 @@ def run_threat_classification(
     End-to-end classification pipeline:
     1. Fetch cluster (or use provided)
     2. Fetch events (or use provided)
-    3. Run LangGraph agent to classify against MITRE ATT&CK
-    4. Enrich events with threat.* fields
-    5. Store results
+    3. Extract keywords from events
+    4. Score by keyword-IDF overlap + generic priors
+    5. LLM fallback if top score < threshold
+    6. Enrich events with threat.* fields
+    7. Store results
 
     Returns a summary dict suitable for API responses.
     """
@@ -1259,7 +1531,7 @@ def run_threat_classification(
 
     enriched_events = enrich_events(cluster_events, results, cluster_id)
 
-    # ── Step 5: Store results ────────────────────────────────────────────
+    # ── Step 7: Store results ────────────────────────────────────────────
 
     stored_es = False
     try:

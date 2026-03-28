@@ -111,6 +111,17 @@ export type ClassifyResult = {
 
 const EASE: [number, number, number, number] = [0.4, 0, 0.2, 1]
 
+/** Minimum time (ms) to stay on a view before auto-advancing */
+const MIN_DWELL_MS = 3000
+
+/** Returns a promise that resolves after `ms` milliseconds, respecting abort signals */
+function dwell(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+  })
+}
+
 const pageVariants = {
   initial: (dir: number) => ({
     opacity: 0,
@@ -452,7 +463,7 @@ export default function ThreatConsole() {
       </nav>
 
       {/* ── Stepper ── */}
-      <Stepper steps={STEPS} currentStep={currentStep} onStepClick={handleStepClick} />
+      <Stepper steps={STEPS} currentStep={currentStep} onStepClick={handleStepClick} highestVisited={Math.max(...visitedSteps)} />
 
       {/* ── Pipeline Error Banner ── */}
       {pipelineError && (

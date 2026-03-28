@@ -76,6 +76,7 @@ interface ClusterCardData {
   temporal: number
   overlap: number
   severity: 'critical' | 'high' | 'medium'
+  confidencePercentile: string
 }
 
 function clusterToCardData(c: ClusterDoc): ClusterCardData {
@@ -104,6 +105,7 @@ function clusterToCardData(c: ClusterDoc): ClusterCardData {
     temporal: c.temporal_score,
     overlap: c.entity_overlap_score,
     severity,
+    confidencePercentile: c.confidence_percentile ?? `${(c.anomaly_score * 100).toFixed(0)}%`,
   }
 }
 
@@ -151,9 +153,14 @@ function ClusterCard({ cluster, index, isRevisiting }: { cluster: ClusterCardDat
             <div className="cluster-label">{cluster.label}</div>
           </div>
         </div>
-        <span className="cluster-severity-badge" style={{ background: `${color}18`, color, borderColor: `${color}40` }}>
-          {cluster.severity.toUpperCase()}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span className="cluster-confidence-badge" style={{ color }}>
+            {cluster.confidencePercentile}
+          </span>
+          <span className="cluster-severity-badge" style={{ background: `${color}18`, color, borderColor: `${color}40` }}>
+            {cluster.severity.toUpperCase()}
+          </span>
+        </div>
       </div>
 
       <div className="cluster-meta-row">
@@ -242,8 +249,8 @@ export default function AnomalyView({
       >
         <div className="anomaly-chart-header">
           <div>
-            <div className="anomaly-section-eyebrow">Isolation Forest Output</div>
-            <div className="anomaly-section-title">Entity Anomaly Scores</div>
+          <div className="anomaly-section-eyebrow">Isolation Forest Output</div>
+            <div className="anomaly-section-title">Entity Confidence Percentile</div>
           </div>
           <div className="anomaly-legend">
             <span className="legend-dot" style={{ background: '#4a5568' }} />
@@ -251,7 +258,7 @@ export default function AnomalyView({
             <span className="legend-dot" style={{ background: '#df7588' }} />
             <span className="legend-label">Anomalous</span>
             <span className="legend-dash" />
-            <span className="legend-label">Threshold 0.65</span>
+            <span className="legend-label">Threshold 65th pctl</span>
           </div>
         </div>
 

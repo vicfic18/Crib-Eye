@@ -66,7 +66,7 @@ def sniff_log_format(sample_lines):
         return 'JSON'
     except json.JSONDecodeError:
         pass
-
+        
     # 3. Quick heuristic: starts with { or [
     first_char = next((c for c in sample_text if c.strip()), "")
     if first_char in ("{", "["):
