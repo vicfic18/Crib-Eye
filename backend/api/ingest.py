@@ -10,7 +10,6 @@ from fastapi.responses import StreamingResponse
 
 from services import ecs_pipeline
 from services.graph_service import trigger_graph_update
-
 router = APIRouter()
 
 MAX_UPLOAD_SIZE = int(os.environ.get("MAX_UPLOAD_SIZE", str(100 * 1024 * 1024)))

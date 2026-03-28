@@ -789,6 +789,9 @@ def bulk_insert(es: Elasticsearch, index: str, records: list[dict]) -> tuple[int
         for err in failed[:2]:
             print(json.dumps(err, indent=2))
 
+    # Make documents immediately searchable for downstream pipeline phases
+    es.indices.refresh(index=index)
+
     return success, len(failed) if isinstance(failed, list) else failed
 
 
