@@ -39,86 +39,27 @@ interface ChartPoint {
 function buildScatterData(
   featureDocs: FeatureDoc[],
   anomalies: AnomalyEntity[],
-  ecsRecords: EcsRecord[],
+  _ecsRecords: EcsRecord[],
 ): { normal: ChartPoint[]; anomalous: ChartPoint[] } {
-  // Build a time lookup: entity value -> earliest timestamp minute offset
-  const entityTimeMap = new Map<string, number>()
-
-  // Find the earliest timestamp across all records to use as base
-  let baseTime = Infinity
-  for (const rec of ecsRecords) {
-    const ts = rec['@timestamp'] as string | undefined
-    if (ts) {
-      const t = new Date(ts).getTime()
-      if (t < baseTime) baseTime = t
-    }
-  }
-  if (!isFinite(baseTime)) baseTime = Date.now()
-
-  // Map entity values to time offsets in minutes from base
-  for (const rec of ecsRecords) {
-    const ts = rec['@timestamp'] as string | undefined
-    if (!ts) continue
-    const minuteOffset = Math.round((new Date(ts).getTime() - baseTime) / 60000)
-
-    // Check common entity fields
-    const entityFields = ['source.ip', 'user.name', 'host.hostname', 'host.name', 'destination.ip', 'process.name']
-    for (const field of entityFields) {
-      // Handle nested and flat ECS records
-      let val: string | undefined
-      if (typeof rec[field] === 'string') {
-        val = rec[field] as string
-      } else {
-        // Try nested: e.g. rec.source?.ip
-        const parts = field.split('.')
-        let obj: unknown = rec
-        for (const p of parts) {
-          if (obj && typeof obj === 'object') {
-            obj = (obj as Record<string, unknown>)[p]
-          } else {
-            obj = undefined
-            break
-          }
-        }
-        if (typeof obj === 'string') val = obj
-      }
-
-      if (val) {
-        const key = `${field}::${val}`
-        const existing = entityTimeMap.get(key)
-        if (existing === undefined || minuteOffset < existing) {
-          entityTimeMap.set(key, minuteOffset)
-        }
-      }
-    }
-  }
-
   const anomalySet = new Set(anomalies.map((a) => a.entity))
 
-  // Map anomalies to chart points
+  // Normal entities get sequential indices starting at 0
+  const normalDocs = featureDocs.filter((f) => !anomalySet.has(f.entity))
+  const normal: ChartPoint[] = normalDocs.map((f, idx) => ({
+    x: idx,
+    y: 0,
+    entity: f.entity,
+    type: 'normal' as const,
+  }))
+
+  // Anomalous entities continue the index sequence
+  const offset = normalDocs.length
   const anomalous: ChartPoint[] = anomalies.map((a, idx) => ({
-    x: entityTimeMap.get(a.entity) ?? idx,
-    y: Math.min(a.anomaly_score, 1),
+    x: offset + idx,
+    y: a.confidence_score != null ? Math.min(a.confidence_score, 1) : Math.min(a.anomaly_score, 1),
     entity: a.entity,
     type: 'anomaly' as const,
   }))
-
-  // Map non-anomalous feature docs to chart points (score 0)
-  const normal: ChartPoint[] = featureDocs
-    .filter((f) => !anomalySet.has(f.entity))
-    .map((f, idx) => {
-      // Try exact entity key first, then fallback to type::value
-      const timeX =
-        entityTimeMap.get(f.entity) ??
-        entityTimeMap.get(`${f.entity_type}::${f.entity_value}`) ??
-        idx
-      return {
-        x: timeX,
-        y: 0,
-        entity: f.entity,
-        type: 'normal' as const,
-      }
-    })
 
   return { normal, anomalous }
 }
@@ -138,7 +79,7 @@ interface ClusterCardData {
 }
 
 function clusterToCardData(c: ClusterDoc): ClusterCardData {
-  const score = c.anomaly_score
+  const score = c.confidence_score ?? c.anomaly_score
   const severity: ClusterCardData['severity'] =
     score >= 0.8 ? 'critical' : score >= 0.6 ? 'high' : 'medium'
 
@@ -254,8 +195,7 @@ function CustomTooltip({ active, payload }: RechartsTooltipProps) {
   return (
     <div className="scatter-tooltip">
       <div className="scatter-tooltip-entity">{d.entity}</div>
-      <div className="scatter-tooltip-row"><span>Score</span><span style={{ color: '#72edc7' }}>{d.y.toFixed(3)}</span></div>
-      <div className="scatter-tooltip-row"><span>T+{d.x}m</span></div>
+      <div className="scatter-tooltip-row"><span>Percentile</span><span style={{ color: '#72edc7' }}>{(d.y * 100).toFixed(1)}%</span></div>
     </div>
   )
 }
@@ -334,7 +274,7 @@ export default function AnomalyView({
                 tick={{ fill: '#6b8a9a', fontSize: 10, fontFamily: 'var(--font-mono)' }}
                 tickLine={false}
                 axisLine={{ stroke: '#1e3040' }}
-                label={{ value: 'Time (minutes)', position: 'insideBottomRight', offset: -4, fill: '#4a6070', fontSize: 10 }}
+                label={{ value: 'Entities', position: 'insideBottomRight', offset: -4, fill: '#4a6070', fontSize: 10 }}
               />
               <YAxis
                 dataKey="y"
@@ -346,7 +286,7 @@ export default function AnomalyView({
                 axisLine={false}
                 tickFormatter={(v: number) => v.toFixed(1)}
               />
-              <Tooltip content={<CustomTooltip />} cursor={false} />
+              <Tooltip content={<CustomTooltip />} cursor={false} isAnimationActive={false} />
               <ReferenceLine
                 y={0.65}
                 stroke="#f5b86b"

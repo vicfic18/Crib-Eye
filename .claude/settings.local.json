@@ -16,7 +16,14 @@
       "Bash(python -c \"import ast; ast.parse\\(open\\(''backend/api/classify.py''\\).read\\(\\)\\); print\\(''classify.py OK''\\)\")",
       "Bash(python3 -c \"import ast; ast.parse\\(open\\(''backend/services/agent_classifier.py''\\).read\\(\\)\\); print\\(''agent_classifier.py OK''\\)\")",
       "Bash(python3 -c \"import ast; ast.parse\\(open\\(''backend/services/threat_classifier.py''\\).read\\(\\)\\); print\\(''threat_classifier.py OK''\\)\")",
-      "Bash(python3 -c \"import ast; ast.parse\\(open\\(''backend/api/classify.py''\\).read\\(\\)\\); print\\(''classify.py OK''\\)\")"
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\(''backend/api/classify.py''\\).read\\(\\)\\); print\\(''classify.py OK''\\)\")",
+      "Bash(.venv/bin/python -c \"from scipy.stats import percentileofscore; print\\(''scipy available''\\)\")",
+      "Bash(.venv/bin/python -c \"import ast; ast.parse\\(open\\(''services/ecs_pipeline.py''\\).read\\(\\)\\); print\\(''ecs_pipeline.py OK''\\)\")",
+      "Bash(.venv/bin/python -c \"import ast; ast.parse\\(open\\(''services/anomaly_detection.py''\\).read\\(\\)\\); print\\(''anomaly_detection.py OK''\\)\")",
+      "Bash(.venv/bin/python -c \"import ast; ast.parse\\(open\\(''api/features.py''\\).read\\(\\)\\); print\\(''features.py OK''\\)\")",
+      "Bash(.venv/bin/python -c \"import ast; ast.parse\\(open\\(''reference_scripts/ecs_ingest.py''\\).read\\(\\)\\); print\\(''ecs_ingest.py OK''\\)\")",
+      "Bash(grep -r \"agent\\\\|classify\\\\|anomaly\" '/Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/frontend' --include=*.tsx --include=*.ts)",
+      "Bash(find '/Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/frontend/src' -name *.tsx -o -name *.ts)"
     ]
   }
 }

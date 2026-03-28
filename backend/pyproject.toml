@@ -14,6 +14,7 @@ dependencies = [
     "networkx>=3.6.1",
     "pandas>=2.0.0",
     "pyod>=2.0.7",
+    "scipy>=1.11.0",
     "python-multipart>=0.0.22",
     "pyvis>=0.3.2",
     "tsfresh>=0.20.0",

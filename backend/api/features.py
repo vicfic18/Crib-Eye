@@ -6,6 +6,7 @@ FastAPI endpoints for triggering feature extraction and inspecting results.
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from scipy.stats import percentileofscore
 
 from services.feature_extraction import (
     run_feature_extraction,
@@ -122,6 +123,9 @@ async def detect_anomalies(req: DetectRequest | None = None):
         # Assuming run_anomaly_detection returns a dict with an 'anomalies' list
         pyod_anomalies = result.get("anomalies", [])
 
+        # Extract all anomaly scores for percentile calculation
+        all_anomaly_scores = [a.get("anomaly_score", 0.0) for a in pyod_anomalies]
+
         # Look up actual event timestamps for anomalous entities from ecs-logs
         es = get_es_client()
         entity_timestamps: dict[str, tuple[datetime, datetime]] = {}
@@ -183,23 +187,35 @@ async def detect_anomalies(req: DetectRequest | None = None):
                         cl.time_to = max_ts
 
         # Attach the final clusters to the API response matching the Schema Contract
-        cluster_docs = [
-            {
-                "cluster_id": c.cluster_id,
-                "created_at": c.created_at.isoformat().replace("+00:00", "Z"),
-                "time_from": c.time_from.isoformat().replace("+00:00", "Z"),
-                "time_to": c.time_to.isoformat().replace("+00:00", "Z"),
-                "entity_ids": list(c.entity_ids),
-                "anomaly_ids": c.anomaly_ids,
-                "anomaly_score": round(c.anomaly_score, 2),
-                "coherence_score": round(c.coherence_score, 2),
-                "temporal_score": round(c.temporal_score, 2),
-                "entity_overlap_score": round(c.entity_overlap_score, 2),
-                "detected_tactics": list(c.detected_tactics),
-                "features": c.features,
-            }
-            for c in active_clusters
-        ]
+        cluster_docs = []
+        for c in active_clusters:
+            cluster_anomaly_score = c.anomaly_score
+            cluster_percentile = (
+                percentileofscore(
+                    all_anomaly_scores, cluster_anomaly_score, kind="rank"
+                )
+                / 100.0
+            )
+            cluster_confidence_percentile = f"{round(cluster_percentile * 100, 1)}%"
+
+            cluster_docs.append(
+                {
+                    "cluster_id": c.cluster_id,
+                    "created_at": c.created_at.isoformat().replace("+00:00", "Z"),
+                    "time_from": c.time_from.isoformat().replace("+00:00", "Z"),
+                    "time_to": c.time_to.isoformat().replace("+00:00", "Z"),
+                    "entity_ids": list(c.entity_ids),
+                    "anomaly_ids": c.anomaly_ids,
+                    "anomaly_score": round(c.anomaly_score, 2),
+                    "confidence_score": round(cluster_percentile, 4),
+                    "confidence_percentile": cluster_confidence_percentile,
+                    "coherence_score": round(c.coherence_score, 2),
+                    "temporal_score": round(c.temporal_score, 2),
+                    "entity_overlap_score": round(c.entity_overlap_score, 2),
+                    "detected_tactics": list(c.detected_tactics),
+                    "features": c.features,
+                }
+            )
         result["incident_clusters"] = cluster_docs
 
         # Persist clusters to ecs-clusters so /classify/{cluster_id} can find them

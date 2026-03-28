@@ -39,8 +39,30 @@ def sniff_log_format(sample_lines):
     if not lines:
         return "UNKNOWN"
 
+    sample_text = "\n".join(lines)
+
+    # 1. Try parsing full sample as JSON
+    try:
+        json.loads(sample_text)
+        return "JSON"
+    except json.JSONDecodeError:
+        pass
+
+    # 2. Check for pseudo-JSON arrays (comma separated objects without [])
+    try:
+        json.loads("[" + sample_text.strip().rstrip(",") + "]")
+        return "JSON"
+    except json.JSONDecodeError:
+        pass
+
+    # 3. Quick heuristic: starts with { or [
+    first_char = next((c for c in sample_text if c.strip()), "")
+    if first_char in ("{", "["):
+        return "JSON"
+
+    # 4. JSONL fallback
     json_valid = sum(1 for line in lines if _is_valid_json(line))
-    if json_valid / len(lines) >= 0.8:
+    if len(lines) > 0 and json_valid / len(lines) >= 0.8:
         return "JSON"
 
     if any(
@@ -50,7 +72,6 @@ def sniff_log_format(sample_lines):
         return "XML"
 
     try:
-        sample_text = "\n".join(lines)
         if csv.Sniffer().sniff(sample_text).delimiter in [",", "\t", "|"]:
             return "CSV"
     except csv.Error:
@@ -58,7 +79,7 @@ def sniff_log_format(sample_lines):
 
     kvp_pattern = re.compile(r'([\w\.-]+)=("[^"]*"|\'[^\']*\'|[^\s,]+)')
     kvp_valid = sum(1 for line in lines if len(kvp_pattern.findall(line)) >= 3)
-    if kvp_valid / len(lines) >= 0.8:
+    if len(lines) > 0 and kvp_valid / len(lines) >= 0.8:
         return "KVP"
 
     return "UNSTRUCTURED"
@@ -73,19 +94,31 @@ def _is_valid_json(line):
 
 
 def parse_json_content(content: str) -> list[dict]:
-    """Parse JSON/JSONL content into records."""
-    records = []
+    """Parse JSON/JSONL/pseudo-JSON content into records."""
+    # 1. Standard JSON Array or Object
     try:
         data = json.loads(content)
-        records = data if isinstance(data, list) else [data]
+        return data if isinstance(data, list) else [data]
     except json.JSONDecodeError:
-        for line in content.strip().split("\n"):
-            line = line.strip()
-            if line:
-                try:
-                    records.append(json.loads(line))
-                except json.JSONDecodeError:
-                    continue
+        pass
+
+    # 2. Pseudo-JSON Array (comma separated objects without [])
+    pseudo_content = "[" + content.strip().rstrip(",") + "]"
+    try:
+        data = json.loads(pseudo_content)
+        return data if isinstance(data, list) else [data]
+    except json.JSONDecodeError:
+        pass
+
+    # 3. JSONL Breakout
+    records = []
+    for line in content.strip().split("\n"):
+        line = line.strip()
+        if line:
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
     return records
 
 

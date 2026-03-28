@@ -61,6 +61,8 @@ export type FeatureDoc = {
 export type AnomalyEntity = {
   entity: string
   anomaly_score: number
+  confidence_score?: number
+  confidence_percentile?: string
   label: number
   features: Record<string, number>
 }
@@ -73,6 +75,8 @@ export type ClusterDoc = {
   entity_ids: string[]
   anomaly_ids: string[]
   anomaly_score: number
+  confidence_score?: number
+  confidence_percentile?: string
   coherence_score: number
   temporal_score: number
   entity_overlap_score: number

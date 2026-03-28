@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 from pyod.models.iforest import IForest
 from elasticsearch import Elasticsearch
+from scipy.stats import percentileofscore
 
 from services.ecs_pipeline import get_es_client
 from services.feature_extraction import ES_FEATURE_INDEX
@@ -164,6 +165,15 @@ def detect_anomalies(
 
     # Sort by descending anomaly score so the most suspicious come first
     anomalies.sort(key=lambda x: x["anomaly_score"], reverse=True)
+
+    # Compute percentile scores for each anomaly
+    # Percentile = "this entity is more anomalous than X% of all entities"
+    all_scores = model.decision_scores_.tolist()
+    for anomaly in anomalies:
+        raw_score = anomaly["anomaly_score"]
+        percentile = percentileofscore(all_scores, raw_score, kind="rank") / 100.0
+        anomaly["confidence_score"] = round(float(percentile), 4)
+        anomaly["confidence_percentile"] = f"{round(percentile * 100, 1)}%"
 
     print(
         f"  [anomaly_detection] {len(anomalies)} anomalies detected "

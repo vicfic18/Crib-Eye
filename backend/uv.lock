@@ -163,6 +163,7 @@ dependencies = [
     { name = "pyod" },
     { name = "python-multipart" },
     { name = "pyvis" },
+    { name = "scipy" },
     { name = "tsfresh" },
     { name = "uvicorn" },
 ]
@@ -180,6 +181,7 @@ requires-dist = [
     { name = "pyod", specifier = ">=2.0.7" },
     { name = "python-multipart", specifier = ">=0.0.22" },
     { name = "pyvis", specifier = ">=0.3.2" },
+    { name = "scipy", specifier = ">=1.11.0" },
     { name = "tsfresh", specifier = ">=0.20.0" },
     { name = "uvicorn", specifier = ">=0.42.0" },
 ]

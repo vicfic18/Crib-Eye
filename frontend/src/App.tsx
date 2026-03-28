@@ -86,6 +86,8 @@ type FeatureResult = {
 type AnomalyEntity = {
   entity: string
   anomaly_score: number
+  confidence_score?: number
+  confidence_percentile?: string
   features?: Record<string, number>
 }
 
@@ -93,6 +95,8 @@ type ClusterDoc = {
   cluster_id: string
   entity_ids: string[]
   anomaly_score: number
+  confidence_score?: number
+  confidence_percentile?: string
   coherence_score: number
   temporal_score: number
   entity_overlap_score: number
@@ -686,7 +690,7 @@ function App() {
                 {anomalyResult.anomalies!.map((a, i) => (
                   <div className="anomaly-row" key={i}>
                     <span className="anomaly-entity">{a.entity}</span>
-                    <span className="anomaly-score">{(a.anomaly_score * 100).toFixed(1)}%</span>
+                    <span className="anomaly-score">{a.confidence_percentile ?? `${(a.anomaly_score * 100).toFixed(1)}%`}</span>
                   </div>
                 ))}
               </div>
@@ -705,7 +709,7 @@ function App() {
                   <div className="cluster-card" key={c.cluster_id}>
                     <div className="cluster-header">
                       <span className="cluster-id">{c.cluster_id.slice(0, 12)}</span>
-                      <span className="cluster-score">{(c.anomaly_score * 100).toFixed(0)}%</span>
+                      <span className="cluster-score">{c.confidence_percentile ?? `${(c.anomaly_score * 100).toFixed(0)}%`}</span>
                     </div>
                     <div className="cluster-meta">
                       <span>{c.entity_ids.length} entities</span>
