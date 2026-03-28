@@ -27,6 +27,11 @@ from services.ecs_pipeline import (
     get_es_client,
     _extract_json_from_text,
 )
+from llm_config import (
+    LLM_MODEL as OLLAMA_MODEL,
+    LLM_BASE_URL as OLLAMA_BASE_URL,
+    LLM_MAX_RETRIES,
+)
 from services.attack_kb import (
     get_technique,
     score_candidates_by_keywords,
