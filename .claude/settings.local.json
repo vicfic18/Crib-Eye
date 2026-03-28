@@ -23,7 +23,8 @@
       "Bash(.venv/bin/python -c \"import ast; ast.parse\\(open\\(''api/features.py''\\).read\\(\\)\\); print\\(''features.py OK''\\)\")",
       "Bash(.venv/bin/python -c \"import ast; ast.parse\\(open\\(''reference_scripts/ecs_ingest.py''\\).read\\(\\)\\); print\\(''ecs_ingest.py OK''\\)\")",
       "Bash(grep -r \"agent\\\\|classify\\\\|anomaly\" '/Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/frontend' --include=*.tsx --include=*.ts)",
-      "Bash(find '/Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/frontend/src' -name *.tsx -o -name *.ts)"
+      "Bash(find '/Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/frontend/src' -name *.tsx -o -name *.ts)",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''backend/services/threat_classifier.py''\\).read\\(\\)\\); print\\(''OK''\\)\")"
     ]
   }
 }

@@ -63,6 +63,99 @@ _FAILURE_TEXT_HINTS = {
     "nosuchentity", "notauthorized", "error", "exception",
 }
 
+_PROCESS_EXEC_HINT_TOKENS = {
+    "powershell", "cmd", "bash", "python", "wscript", "cscript", "mshta",
+    "rundll32", "regsvr32", "certutil", "lsass", "vssadmin", "schtasks",
+    "wmic", "psexec", "invoke", "execution", "commandline", "shell",
+}
+
+_EXFIL_NETWORK_HINT_TOKENS = {
+    "upload", "download", "transfer", "bytes", "outbound", "exfiltration",
+    "ssl", "dns", "tunnel", "encode", "compress", "archive", "zip",
+}
+
+_WEB_ATTACK_HINT_TOKENS = {
+    "sql", "injection", "xss", "exec", "cmdshell", "union", "select",
+    "script", "payload", "exploit", "uri", "http", "waf", "request",
+}
+
+_SUPPLY_CHAIN_HINT_TOKENS = {
+    "pipeline", "runner", "actions", "cicd", "build", "deploy", "package",
+    "registry", "repository", "checkout", "artifact", "workflow",
+}
+
+_LATERAL_MOVEMENT_HINT_TOKENS = {
+    "rdp", "smb", "wmi", "winrm", "psexec", "ssh", "vnc", "remote",
+    "lateral", "pivot", "hop", "relay", "pass", "hash", "ticket",
+    "dcom", "mstsc", "smbexec", "atexec", "wmiexec", "smbclient",
+}
+
+_PERSISTENCE_HINT_TOKENS = {
+    "registry", "scheduled", "task", "service", "startup", "autorun",
+    "cron", "crontab", "daemon", "persist", "implant", "backdoor",
+    "bootkit", "rootkit", "hook", "hijack", "logon", "init",
+    "launchagent", "launchdaemon", "plist", "systemd",
+}
+
+_PRIVESC_HINT_TOKENS = {
+    "sudo", "setuid", "suid", "sgid", "escalat", "elevat", "privilege",
+    "uac", "bypass", "runas", "impersonate", "getsystem", "exploit",
+    "capability", "seimpersonate", "sedebug", "setcbprivilege",
+    "tokenmanipulation", "newcredentials",
+}
+
+_DISCOVERY_RECON_HINT_TOKENS = {
+    "scan", "nmap", "enumerate", "discovery", "recon", "fingerprint",
+    "portscan", "probe", "sweep", "directory", "listing", "whoami",
+    "systeminfo", "ipconfig", "ifconfig", "netstat", "tasklist",
+    "query", "nslookup", "traceroute", "ping", "bloodhound",
+    "sharphound", "ldapsearch", "dsquery", "nltest",
+}
+
+_DEFENSE_EVASION_HINT_TOKENS = {
+    "obfuscat", "encode", "decode", "base64", "compress", "pack",
+    "disable", "tamper", "clear", "wipe", "delete", "uninstall",
+    "eventlog", "syslog", "audit", "logging", "masquerade", "rename",
+    "timestomp", "hidden", "stealth", "hollowing", "inject",
+    "reflective", "amsi", "etw", "unhook", "patch",
+}
+
+_COLLECTION_HINT_TOKENS = {
+    "screenshot", "keylog", "clipboard", "capture", "record", "harvest",
+    "scrape", "dump", "stage", "staging", "compress", "archive",
+    "mailbox", "email", "sharepoint", "database", "sensitive",
+    "document", "spreadsheet",
+}
+
+_IMPACT_HINT_TOKENS = {
+    "ransomware", "encrypt", "decrypt", "ransom", "wipe", "destroy",
+    "defacement", "deface", "lockout", "disrupt", "shutdown", "reboot",
+    "firmware", "brick", "corrupt", "shred", "overwrite",
+    "inhibit", "recovery", "shadow", "vssadmin",
+}
+
+_C2_HINT_TOKENS = {
+    "beacon", "callback", "heartbeat", "implant", "handler", "listener",
+    "cobalt", "strike", "metasploit", "meterpreter", "empire", "sliver",
+    "covenant", "brute", "ratel", "mythic", "havoc",
+    "stager", "dropper", "payload", "shellcode", "reverse",
+}
+
+_INITIAL_ACCESS_HINT_TOKENS = {
+    "phishing", "spearphish", "attachment", "macro", "dropper",
+    "watering", "hole", "driveby", "exploit", "vulnerability", "cve",
+    "malicious", "lure", "soceng", "pretexting", "vishing",
+    "smuggling", "loader", "downloader", "weaponize",
+}
+
+_CLOUD_HINT_TOKENS = {
+    "lambda", "bucket", "snapshot", "iam", "policy", "permission",
+    "console", "metadata", "imds", "azure", "gcp", "terraform",
+    "cloudformation", "secretsmanager", "vault", "kms", "ssm",
+    "instanceprofile", "serviceaccount", "federation", "sts",
+    "assume", "crossaccount", "securitygroup", "firewall",
+}
+
 
 def _is_useful_token(token: str) -> bool:
     """Drop low-signal and noisy tokens for corpus-agnostic scoring."""
@@ -192,6 +285,20 @@ def _collect_event_keywords_and_hints(
     auth_like_events = 0
     success_like_events = 0
     failure_like_events = 0
+    process_exec_events = 0
+    high_volume_network_events = 0
+    web_attack_events = 0
+    supply_chain_events = 0
+    lateral_movement_events = 0
+    persistence_events = 0
+    privesc_events = 0
+    discovery_recon_events = 0
+    defense_evasion_events = 0
+    collection_events = 0
+    impact_events = 0
+    c2_events = 0
+    initial_access_events = 0
+    cloud_events = 0
 
     for evt in events:
         event_block = evt.get("event") or {}
@@ -244,6 +351,78 @@ def _collect_event_keywords_and_hints(
         else:
             success_like_events += 1
 
+        # Process execution detection
+        all_tokens = set(action_tokens) | set(provider_tokens)
+        process_block = evt.get("process") or {}
+        cmd_tokens = set(_split_action_tokens(str(process_block.get("command_line", ""))))
+        name_tokens = set(_split_action_tokens(str(process_block.get("name", ""))))
+        all_tokens |= cmd_tokens | name_tokens
+        if all_tokens & _PROCESS_EXEC_HINT_TOKENS:
+            process_exec_events += 1
+
+        # High-volume network transfer detection
+        network_block = evt.get("network") or {}
+        source_block = evt.get("source") or {}
+        dest_block = evt.get("destination") or {}
+        orig_bytes = int(source_block.get("bytes", 0) or 0)
+        resp_bytes = int(dest_block.get("bytes", 0) or 0)
+        if orig_bytes > 10_000_000 or resp_bytes > 10_000_000:
+            high_volume_network_events += 1
+        if all_tokens & _EXFIL_NETWORK_HINT_TOKENS:
+            high_volume_network_events += 1
+
+        # Web attack detection (SQL injection, XSS, etc.)
+        labels = evt.get("labels") or {}
+        all_label_text = " ".join(str(v).lower() for v in labels.values())
+        if all_tokens & _WEB_ATTACK_HINT_TOKENS or any(
+            t in all_label_text for t in ("sql", "injection", "xss", "cmdshell", "exec")
+        ):
+            web_attack_events += 1
+
+        # Supply chain / CI-CD detection
+        if all_tokens & _SUPPLY_CHAIN_HINT_TOKENS:
+            supply_chain_events += 1
+
+        # Lateral movement detection
+        if all_tokens & _LATERAL_MOVEMENT_HINT_TOKENS:
+            lateral_movement_events += 1
+
+        # Persistence detection
+        if all_tokens & _PERSISTENCE_HINT_TOKENS:
+            persistence_events += 1
+
+        # Privilege escalation detection
+        if all_tokens & _PRIVESC_HINT_TOKENS:
+            privesc_events += 1
+
+        # Discovery / reconnaissance detection
+        if all_tokens & _DISCOVERY_RECON_HINT_TOKENS:
+            discovery_recon_events += 1
+
+        # Defense evasion detection
+        if all_tokens & _DEFENSE_EVASION_HINT_TOKENS:
+            defense_evasion_events += 1
+
+        # Collection / staging detection
+        if all_tokens & _COLLECTION_HINT_TOKENS:
+            collection_events += 1
+
+        # Impact detection (ransomware, destruction, etc.)
+        if all_tokens & _IMPACT_HINT_TOKENS:
+            impact_events += 1
+
+        # Command and control detection
+        if all_tokens & _C2_HINT_TOKENS:
+            c2_events += 1
+
+        # Initial access detection
+        if all_tokens & _INITIAL_ACCESS_HINT_TOKENS:
+            initial_access_events += 1
+
+        # Cloud-specific detection
+        if all_tokens & _CLOUD_HINT_TOKENS:
+            cloud_events += 1
+
         for field_prefix in (
             "process",
             "user",
@@ -267,6 +446,20 @@ def _collect_event_keywords_and_hints(
     auth_like_ratio = auth_like_events / total
     success_ratio = success_like_events / total
     failure_ratio = failure_like_events / total
+    process_exec_ratio = process_exec_events / total
+    high_volume_ratio = high_volume_network_events / total
+    web_attack_ratio = web_attack_events / total
+    supply_chain_ratio = supply_chain_events / total
+    lateral_movement_ratio = lateral_movement_events / total
+    persistence_ratio = persistence_events / total
+    privesc_ratio = privesc_events / total
+    discovery_recon_ratio = discovery_recon_events / total
+    defense_evasion_ratio = defense_evasion_events / total
+    collection_ratio = collection_events / total
+    impact_ratio = impact_events / total
+    c2_ratio = c2_events / total
+    initial_access_ratio = initial_access_events / total
+    cloud_ratio = cloud_events / total
 
     hint_keywords: set[str] = set()
     if auth_like_ratio >= 0.25:
@@ -280,6 +473,86 @@ def _collect_event_keywords_and_hints(
     if success_ratio >= 0.35 and auth_like_ratio >= 0.20:
         hint_keywords.update({"valid", "account", "authentication"})
 
+    # Process execution / credential dumping / defense evasion hints
+    if process_exec_ratio >= 0.20:
+        hint_keywords.update({"execution", "command", "scripting", "process", "powershell"})
+    if process_exec_ratio >= 0.20 and auth_like_ratio >= 0.15:
+        hint_keywords.update({"credential", "dumping", "lsass", "memory"})
+
+    # Network exfiltration hints
+    if high_volume_ratio >= 0.10:
+        hint_keywords.update({"exfiltration", "transfer", "data", "staged", "archive"})
+
+    # Web attack hints (SQL injection, XSS, etc.)
+    if web_attack_ratio >= 0.15:
+        hint_keywords.update({"injection", "exploit", "application", "sql", "command", "execution"})
+
+    # Supply chain / CI-CD compromise hints
+    if supply_chain_ratio >= 0.15:
+        hint_keywords.update({"supply", "chain", "compromise", "trusted", "relationship", "pipeline"})
+
+    # Lateral movement hints
+    if lateral_movement_ratio >= 0.15:
+        hint_keywords.update({"lateral", "movement", "remote", "services", "pass", "hash", "ticket"})
+    if lateral_movement_ratio >= 0.15 and auth_like_ratio >= 0.15:
+        hint_keywords.update({"remote", "desktop", "protocol", "logon", "session"})
+
+    # Persistence hints
+    if persistence_ratio >= 0.15:
+        hint_keywords.update({"persistence", "registry", "scheduled", "task", "service", "boot", "logon"})
+    if persistence_ratio >= 0.15 and privesc_ratio >= 0.10:
+        hint_keywords.update({"implant", "backdoor", "rootkit"})
+
+    # Privilege escalation hints
+    if privesc_ratio >= 0.15:
+        hint_keywords.update({"privilege", "escalation", "elevation", "exploit", "bypass"})
+    if privesc_ratio >= 0.15 and process_exec_ratio >= 0.15:
+        hint_keywords.update({"token", "manipulation", "impersonation", "access"})
+
+    # Discovery / reconnaissance hints
+    if discovery_recon_ratio >= 0.15:
+        hint_keywords.update({"discovery", "reconnaissance", "enumeration", "scanning", "network"})
+    if discovery_recon_ratio >= 0.25:
+        hint_keywords.update({"account", "system", "permission", "group", "domain", "trust"})
+
+    # Defense evasion hints
+    if defense_evasion_ratio >= 0.15:
+        hint_keywords.update({"defense", "evasion", "obfuscation", "masquerading", "indicator", "removal"})
+    if defense_evasion_ratio >= 0.15 and process_exec_ratio >= 0.10:
+        hint_keywords.update({"injection", "hollowing", "reflective", "loading"})
+
+    # Collection / staging hints
+    if collection_ratio >= 0.15:
+        hint_keywords.update({"collection", "data", "staged", "archive", "screen", "capture", "input"})
+    if collection_ratio >= 0.15 and high_volume_ratio >= 0.10:
+        hint_keywords.update({"automated", "collection", "email", "local", "data"})
+
+    # Impact hints (ransomware, destruction)
+    if impact_ratio >= 0.10:
+        hint_keywords.update({"impact", "encrypt", "destroy", "wipe", "ransomware", "inhibit", "recovery"})
+    if impact_ratio >= 0.10 and defense_evasion_ratio >= 0.10:
+        hint_keywords.update({"data", "destruction", "disk", "firmware", "corruption"})
+
+    # Command and control hints
+    if c2_ratio >= 0.10:
+        hint_keywords.update({"command", "control", "beacon", "channel", "proxy", "protocol", "tunnel"})
+    if c2_ratio >= 0.10 and high_volume_ratio >= 0.10:
+        hint_keywords.update({"exfiltration", "ingress", "tool", "transfer"})
+
+    # Initial access hints
+    if initial_access_ratio >= 0.15:
+        hint_keywords.update({"initial", "access", "phishing", "exploit", "public", "facing", "application"})
+    if initial_access_ratio >= 0.15 and auth_like_ratio >= 0.15:
+        hint_keywords.update({"valid", "account", "external", "remote", "service"})
+
+    # Cloud-specific hints
+    if cloud_ratio >= 0.15:
+        hint_keywords.update({"cloud", "account", "infrastructure", "resource", "permission", "policy"})
+    if cloud_ratio >= 0.15 and auth_like_ratio >= 0.15:
+        hint_keywords.update({"cloud", "credential", "federation", "assume", "role", "cross"})
+    if cloud_ratio >= 0.15 and discovery_recon_ratio >= 0.10:
+        hint_keywords.update({"cloud", "service", "discovery", "enumeration", "metadata"})
+
     metrics = {
         "total": float(total),
         "identity_ratio": round(identity_ratio, 3),
@@ -288,6 +561,20 @@ def _collect_event_keywords_and_hints(
         "auth_like_ratio": round(auth_like_ratio, 3),
         "success_ratio": round(success_ratio, 3),
         "failure_ratio": round(failure_ratio, 3),
+        "process_exec_ratio": round(process_exec_ratio, 3),
+        "high_volume_ratio": round(high_volume_ratio, 3),
+        "web_attack_ratio": round(web_attack_ratio, 3),
+        "supply_chain_ratio": round(supply_chain_ratio, 3),
+        "lateral_movement_ratio": round(lateral_movement_ratio, 3),
+        "persistence_ratio": round(persistence_ratio, 3),
+        "privesc_ratio": round(privesc_ratio, 3),
+        "discovery_recon_ratio": round(discovery_recon_ratio, 3),
+        "defense_evasion_ratio": round(defense_evasion_ratio, 3),
+        "collection_ratio": round(collection_ratio, 3),
+        "impact_ratio": round(impact_ratio, 3),
+        "c2_ratio": round(c2_ratio, 3),
+        "initial_access_ratio": round(initial_access_ratio, 3),
+        "cloud_ratio": round(cloud_ratio, 3),
     }
 
     return raw_keywords, event_fields, hint_keywords, metrics
@@ -406,7 +693,21 @@ def pre_enrich_cluster(events: list[dict]) -> tuple[str, list[dict]]:
         (
             "Behavior metrics: "
             f"auth_like={metrics['auth_like_ratio']}, cross_identity={metrics['cross_ratio']}, "
-            f"success={metrics['success_ratio']}, failure={metrics['failure_ratio']}"
+            f"success={metrics['success_ratio']}, failure={metrics['failure_ratio']}, "
+            f"process_exec={metrics.get('process_exec_ratio', 0)}, "
+            f"high_volume={metrics.get('high_volume_ratio', 0)}, "
+            f"web_attack={metrics.get('web_attack_ratio', 0)}, "
+            f"supply_chain={metrics.get('supply_chain_ratio', 0)}, "
+            f"lateral_movement={metrics.get('lateral_movement_ratio', 0)}, "
+            f"persistence={metrics.get('persistence_ratio', 0)}, "
+            f"privesc={metrics.get('privesc_ratio', 0)}, "
+            f"discovery={metrics.get('discovery_recon_ratio', 0)}, "
+            f"defense_evasion={metrics.get('defense_evasion_ratio', 0)}, "
+            f"collection={metrics.get('collection_ratio', 0)}, "
+            f"impact={metrics.get('impact_ratio', 0)}, "
+            f"c2={metrics.get('c2_ratio', 0)}, "
+            f"initial_access={metrics.get('initial_access_ratio', 0)}, "
+            f"cloud={metrics.get('cloud_ratio', 0)}"
         ),
         "",
     ]
