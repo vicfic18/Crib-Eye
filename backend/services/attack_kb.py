@@ -134,19 +134,21 @@ def get_sequences_for_technique(technique_id: str) -> list[dict]:
 # ── 5. Data source compatibility check ───────────────────────────────────────
 
 
-# Map ECS event fields to ATT&CK data source components
+# Map ECS event fields to ATT&CK data source component names.
+# Labels must match the component names stored in the techniques table
+# (resolved from the STIX relationship chain by seed_attack_db.py).
 ECS_TO_DATASOURCE = {
-    "process.name": "Process: Process Creation",
-    "process.command_line": "Command: Command Execution",
-    "event.action": "Application Log: Application Log Content",
-    "source.ip": "Network Traffic: Network Connection Creation",
-    "destination.ip": "Network Traffic: Network Connection Creation",
-    "destination.bytes": "Network Traffic: Network Traffic Flow",
-    "file.path": "File: File Access",
-    "dns.question.name": "Network Traffic: Network Traffic Content",
-    "user.name": "Logon Session: Logon Session Creation",
-    "cloud.region": "Cloud Service: Cloud Service Enumeration",
-    "cloud.account.id": "Cloud Service: Cloud Service Enumeration",
+    "process.name": "Process Creation",
+    "process.command_line": "Command Execution",
+    "event.action": "Application Log Content",
+    "source.ip": "Network Connection Creation",
+    "destination.ip": "Network Connection Creation",
+    "destination.bytes": "Network Traffic Flow",
+    "file.path": "File Access",
+    "dns.question.name": "Network Traffic Content",
+    "user.name": "Logon Session Creation",
+    "cloud.region": "Cloud Service Enumeration",
+    "cloud.account.id": "Cloud Service Enumeration",
 }
 
 

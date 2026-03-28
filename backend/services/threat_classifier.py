@@ -265,8 +265,12 @@ def score_all_candidates(
     # ── Step 2: Apply generic priors ─────────────────────────────────────
 
     cluster_tactics = cluster.get("detected_tactics", []) if cluster else []
-    kill_chain = cluster.get("coherence_score", 0.0) if cluster else 0.0
-    temporal = cluster.get("temporal_score", 0.0) if cluster else 0.0
+    # Singletons default to perfect scores (1.0) which they haven't earned.
+    # Only apply context bonus for multi-anomaly clusters.
+    anomaly_ids = cluster.get("anomaly_ids", []) if cluster else []
+    is_singleton = len(anomaly_ids) <= 1
+    kill_chain = 0.0 if is_singleton else (cluster.get("coherence_score", 0.0) if cluster else 0.0)
+    temporal = 0.0 if is_singleton else (cluster.get("temporal_score", 0.0) if cluster else 0.0)
 
     results = []
     for tech in candidates:
@@ -313,7 +317,7 @@ def score_all_candidates(
             "method": "idf",
         })
 
-    # ── Step 3: Sort and deduplicate ─────────────────────────────────────
+    # ── Step 3: Sort, deduplicate, and normalize ──────────────────────────
 
     # Sort by raw_score, prefer sub-techniques on ties
     results.sort(
@@ -341,7 +345,15 @@ def score_all_candidates(
                     continue
             filtered.append(r)
 
-    return filtered[:MAX_RESULTS]
+    # Normalize scores relative to the top candidate so the ranking is visible
+    top = filtered[:MAX_RESULTS]
+    if top:
+        max_raw = top[0]["raw_score"]
+        if max_raw > 0:
+            for r in top:
+                r["score"] = round(r["raw_score"] / max_raw, 4)
+
+    return top
 
 
 # ── 4. LLM fallback classifier ──────────────────────────────────────────────
@@ -675,7 +687,7 @@ def run_threat_classification(
 
     # ── Step 5: LLM fallback ─────────────────────────────────────────────
 
-    top_score = results[0]["score"] if results else 0.0
+    top_score = results[0]["raw_score"] if results else 0.0
     if top_score < LLM_FALLBACK_THRESHOLD:
         print(
             f"  [threat_classifier] Top IDF score {top_score:.2f} "

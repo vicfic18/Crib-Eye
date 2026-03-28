@@ -169,12 +169,16 @@ async def detect_anomalies(req: DetectRequest | None = None):
             matched_cluster, active_clusters = engine.process_anomaly(candidate, active_clusters)
             matched_cluster.features.update(raw_anomaly.get("features", {}))
 
-            # Extend cluster time_to to cover the entity's latest event
-            if ts_range:
-                max_ts = ts_range[1]
-                if max_ts > matched_cluster.time_to:
-                    matched_cluster.time_to = max_ts
-            
+        # Extend each cluster's time_to AFTER all clustering is done,
+        # so the temporal window isn't blown out during candidate processing.
+        for cl in active_clusters:
+            for eid in cl.entity_ids:
+                ts_range = entity_timestamps.get(eid)
+                if ts_range:
+                    max_ts = ts_range[1]
+                    if max_ts > cl.time_to:
+                        cl.time_to = max_ts
+
         # Attach the final clusters to the API response matching the Schema Contract
         cluster_docs = [
             {

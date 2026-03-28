@@ -166,6 +166,74 @@ def _extract_data_sources(obj: dict) -> list[str]:
     return obj.get("x_mitre_data_sources", [])
 
 
+def _resolve_data_sources_from_stix(stix_data: dict) -> dict[str, list[str]]:
+    """
+    Resolve technique -> data-source labels via the STIX relationship chain:
+      technique <-detects- detection-strategy -analytic_refs-> analytic -log_source_refs-> data-component
+    The newer STIX bundles no longer embed x_mitre_data_sources on attack-patterns.
+    """
+    # 1. Build lookup tables
+    sources: dict[str, str] = {}       # stix_id -> source name
+    components: dict[str, dict] = {}   # stix_id -> {name, parent_ref}
+    for obj in stix_data.get("objects", []):
+        if obj.get("type") == "x-mitre-data-source":
+            sources[obj["id"]] = obj.get("name", "")
+        elif obj.get("type") == "x-mitre-data-component":
+            components[obj["id"]] = {
+                "name": obj.get("name", ""),
+                "parent_ref": obj.get("x_mitre_data_source_ref", ""),
+            }
+
+    # 2. analytic id -> set of data-component ids
+    analytic_to_dc: dict[str, set[str]] = {}
+    for obj in stix_data.get("objects", []):
+        if obj.get("type") == "x-mitre-analytic":
+            dc_ids = set()
+            for ref in obj.get("x_mitre_log_source_references", []):
+                dc_ref = ref.get("x_mitre_data_component_ref")
+                if dc_ref:
+                    dc_ids.add(dc_ref)
+            if dc_ids:
+                analytic_to_dc[obj["id"]] = dc_ids
+
+    # 3. detection-strategy -> set of analytic ids
+    strategy_to_analytics: dict[str, set[str]] = {}
+    for obj in stix_data.get("objects", []):
+        if obj.get("type") == "x-mitre-detection-strategy":
+            analytic_refs = obj.get("x_mitre_analytic_refs", [])
+            if analytic_refs:
+                strategy_to_analytics[obj["id"]] = set(analytic_refs)
+
+    # 4. technique stix id -> external technique_id
+    tech_stix_to_id: dict[str, str] = {}
+    for obj in stix_data.get("objects", []):
+        if obj.get("type") == "attack-pattern" and not obj.get("revoked") and not obj.get("x_mitre_deprecated"):
+            for ref in obj.get("external_references", []):
+                if ref.get("source_name") == "mitre-attack":
+                    tech_stix_to_id[obj["id"]] = ref["external_id"]
+
+    # 5. detection-strategy -> technique via 'detects' relationships
+    strategy_to_technique: dict[str, str] = {}
+    for obj in stix_data.get("objects", []):
+        if obj.get("type") == "relationship" and obj.get("relationship_type") == "detects":
+            tgt = obj.get("target_ref", "")
+            if tgt in tech_stix_to_id:
+                strategy_to_technique[obj["source_ref"]] = tech_stix_to_id[tgt]
+
+    # 6. Resolve full chain: technique -> "Source: Component" labels
+    result: dict[str, set[str]] = {}
+    for strat_id, tid in strategy_to_technique.items():
+        for aid in strategy_to_analytics.get(strat_id, set()):
+            for dc_id in analytic_to_dc.get(aid, set()):
+                comp = components.get(dc_id)
+                if comp:
+                    parent_name = sources.get(comp["parent_ref"], "")
+                    label = f"{parent_name}: {comp['name']}" if parent_name else comp["name"]
+                    result.setdefault(tid, set()).add(label)
+
+    return {tid: sorted(ds) for tid, ds in result.items()}
+
+
 STOPWORDS = {
     "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
     "have", "has", "had", "do", "does", "did", "will", "would", "could",
@@ -195,6 +263,10 @@ def _tokenize_description(desc: str) -> list[str]:
 
 def parse_techniques(stix_data: dict) -> list[dict]:
     """Parse all attack-pattern objects into compact technique records."""
+    # Resolve data sources via the STIX relationship chain
+    # (the old x_mitre_data_sources field is no longer populated)
+    resolved_ds = _resolve_data_sources_from_stix(stix_data)
+
     techniques = []
     for obj in stix_data.get("objects", []):
         if obj.get("type") != "attack-pattern":
@@ -209,6 +281,9 @@ def parse_techniques(stix_data: dict) -> list[dict]:
         tactic_phases = _extract_tactics(obj)
         tactic_display = [TACTIC_DISPLAY.get(p, p) for p in tactic_phases]
 
+        # Use resolved relationship-based data sources, fall back to legacy field
+        data_sources = resolved_ds.get(tid, []) or _extract_data_sources(obj)
+
         techniques.append({
             "technique_id": tid,
             "name": obj.get("name", ""),
@@ -216,7 +291,7 @@ def parse_techniques(stix_data: dict) -> list[dict]:
             "tactic_phases": tactic_phases,
             "description": obj.get("description", ""),
             "platforms": _extract_platforms(obj),
-            "data_sources": _extract_data_sources(obj),
+            "data_sources": data_sources,
             "is_subtechnique": 1 if "." in tid else 0,
         })
 
