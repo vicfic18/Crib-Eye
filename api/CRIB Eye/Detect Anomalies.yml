@@ -5,7 +5,7 @@ info:
 
 http:
   method: POST
-  url: /features/detect
+  url: http://localhost:8000/features/detect
   auth: inherit
 
 settings:
