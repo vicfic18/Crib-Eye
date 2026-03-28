@@ -74,6 +74,108 @@
 }
 
 /* ═══════════════════════════════════════
+   Phase Tracker Bar
+   ═══════════════════════════════════════ */
+.phase-bar {
+  display: flex;
+  align-items: center;
+  padding: 14px 24px;
+  background: var(--surface-0);
+  border-bottom: 1px solid var(--line-soft);
+  gap: 0;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.phase-step {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+}
+
+.phase-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.phase-num {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50% !important;
+  flex-shrink: 0;
+}
+
+.phase-idle {
+  background: var(--line-soft);
+}
+
+.phase-running {
+  background: #f5b86b;
+  animation: blink 1.4s ease-in-out infinite;
+}
+
+.phase-done {
+  background: #53ddb0;
+}
+
+.phase-error {
+  background: #df7588;
+}
+
+.phase-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.phase-active .phase-label {
+  color: var(--text);
+}
+
+.phase-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pt-running {
+  color: #f5b86b;
+  background: rgba(245, 184, 107, 0.1);
+}
+
+.pt-done {
+  color: #53ddb0;
+  background: rgba(83, 221, 176, 0.1);
+}
+
+.pt-error {
+  color: #df7588;
+  background: rgba(223, 117, 136, 0.1);
+}
+
+.phase-connector {
+  width: 40px;
+  height: 2px;
+  background: var(--line-soft);
+  margin: 0 12px;
+  flex-shrink: 0;
+}
+
+.pc-done {
+  background: #53ddb0;
+}
+
+/* ═══════════════════════════════════════
    Body Grid
    ═══════════════════════════════════════ */
 .dash-body {
@@ -133,13 +235,11 @@
 
 /* ── Pipeline card stretches ── */
 .card-pipeline {
-  flex: 1;
   display: flex;
   flex-direction: column;
 }
 
 .card-pipeline .card-body {
-  flex: 1;
   overflow-y: auto;
 }
 
@@ -228,12 +328,12 @@
   color: var(--muted);
 }
 
-.si-streaming {
+.si-running {
   color: #f5b86b;
   background: rgba(245, 184, 107, 0.1);
 }
 
-.si-complete {
+.si-done {
   color: #53ddb0;
   background: rgba(83, 221, 176, 0.1);
 }
@@ -282,6 +382,10 @@
   font-size: 11px;
 }
 
+.stat-value.accent {
+  color: #f5b86b;
+}
+
 /* ── Progress Bar ── */
 .progress-bar {
   height: 4px;
@@ -315,20 +419,6 @@
   font-size: 12px;
   color: #ffd2da;
   line-height: 1.5;
-}
-
-/* ═══════════════════════════════════════
-   Result
-   ═══════════════════════════════════════ */
-.result-pre {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.6;
-  color: #c8f5e4;
-  white-space: pre-wrap;
-  max-height: 160px;
-  overflow-y: auto;
 }
 
 /* ═══════════════════════════════════════
@@ -444,6 +534,299 @@
 }
 
 /* ═══════════════════════════════════════
+   Anomaly List
+   ═══════════════════════════════════════ */
+.anomaly-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.anomaly-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-soft);
+}
+
+.anomaly-entity {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anomaly-score {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #f5b86b;
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+
+/* ═══════════════════════════════════════
+   Cluster Cards
+   ═══════════════════════════════════════ */
+.cluster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cluster-card {
+  background: var(--surface-1);
+  border: 1px solid var(--line-soft);
+  padding: 12px;
+}
+
+.cluster-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.cluster-id {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.cluster-score {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #f5b86b;
+}
+
+.cluster-meta {
+  display: flex;
+  gap: 16px;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+}
+
+.cluster-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cscore {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cscore-label {
+  font-size: 9px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  width: 90px;
+  flex-shrink: 0;
+}
+
+.cscore-bar {
+  flex: 1;
+  height: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.cscore-fill {
+  height: 100%;
+  background: var(--line);
+  transition: width 0.3s ease;
+}
+
+/* ═══════════════════════════════════════
+   MITRE ATT&CK Classification
+   ═══════════════════════════════════════ */
+.card-mitre {
+  border-color: rgba(83, 221, 176, 0.2);
+}
+
+.mitre-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mitre-cluster {
+  background: var(--surface-1);
+  border: 1px solid var(--line-soft);
+  padding: 14px;
+}
+
+.mitre-cluster-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mitre-cluster-id {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mitre-method {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  color: #72edc7;
+  background: rgba(114, 237, 199, 0.1);
+}
+
+.mitre-fail {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  color: #df7588;
+  background: rgba(223, 117, 136, 0.1);
+}
+
+/* Primary Technique */
+.mitre-primary {
+  background: rgba(114, 237, 199, 0.06);
+  border: 1px solid rgba(114, 237, 199, 0.15);
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+.technique-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.technique-id {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #72edc7;
+}
+
+.technique-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.technique-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.technique-tactic {
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.technique-conf {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #53ddb0;
+}
+
+/* Secondary Techniques */
+.mitre-secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+
+.technique-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--surface-2);
+}
+
+.technique-id-sm {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #72edc7;
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.technique-name-sm {
+  font-size: 11px;
+  color: var(--text);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.technique-tactic-sm {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.technique-conf-sm {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  width: 32px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* Keywords */
+.mitre-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.keyword-chip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  padding: 2px 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--line-soft);
+}
+
+.mitre-error {
+  font-size: 11px;
+  color: #df7588;
+  margin: 4px 0 0;
+}
+
+/* ═══════════════════════════════════════
    Responsive
    ═══════════════════════════════════════ */
 @media (max-width: 860px) {
@@ -458,5 +841,18 @@
   .col-left,
   .col-right {
     padding: 16px;
+  }
+
+  .phase-bar {
+    padding: 12px 16px;
+  }
+
+  .phase-connector {
+    width: 20px;
+    margin: 0 6px;
+  }
+
+  .phase-label {
+    font-size: 10px;
   }
 }

@@ -13,6 +13,7 @@ from services.feature_extraction import (
     ES_FEATURE_INDEX,
 )
 from services.anomaly_detection import run_anomaly_detection
+from services.threat_classifier import ES_CLUSTER_INDEX, ES_LOG_INDEX
 
 # ### PIZZA INDEX INTEGRATION: Step 1 (Imports) ###
 from services.correlation import CorrelationEngine, CandidateAnomaly
@@ -120,15 +121,45 @@ async def detect_anomalies(req: DetectRequest | None = None):
         # We need to map PyOD's output to your CandidateAnomaly contract
         # Assuming run_anomaly_detection returns a dict with an 'anomalies' list
         pyod_anomalies = result.get("anomalies", [])
-        
+
+        # Look up actual event timestamps for anomalous entities from ecs-logs
+        es = get_es_client()
+        entity_timestamps: dict[str, tuple[datetime, datetime]] = {}
+        for raw_anomaly in pyod_anomalies:
+            entity_str = raw_anomaly.get("entity", "")
+            if "::" in entity_str and entity_str not in entity_timestamps:
+                field, value = entity_str.split("::", 1)
+                try:
+                    agg_resp = es.search(
+                        index=ES_LOG_INDEX,
+                        query={"term": {field: value}},
+                        size=0,
+                        aggs={
+                            "min_ts": {"min": {"field": "@timestamp"}},
+                            "max_ts": {"max": {"field": "@timestamp"}},
+                        },
+                    )
+                    min_val = agg_resp["aggregations"]["min_ts"].get("value_as_string")
+                    max_val = agg_resp["aggregations"]["max_ts"].get("value_as_string")
+                    if min_val and max_val:
+                        entity_timestamps[entity_str] = (
+                            datetime.fromisoformat(min_val.replace("Z", "+00:00")),
+                            datetime.fromisoformat(max_val.replace("Z", "+00:00")),
+                        )
+                except Exception:
+                    pass
+
         for idx, raw_anomaly in enumerate(pyod_anomalies):
-            
-            # THE GOTCHA: PyOD probably doesn't know the kill chain phase.
-            # We are hardcoding "unknown" for now unless your teammate added it!
+
+            entity_str = raw_anomaly.get("entity", "unknown::unknown")
+            # Use actual event timestamp if available, fall back to now
+            ts_range = entity_timestamps.get(entity_str)
+            anomaly_ts = ts_range[0] if ts_range else datetime.now(timezone.utc)
+
             candidate = CandidateAnomaly(
                 id=f"anomaly-{idx}",
-                timestamp=datetime.now(timezone.utc), # Use current time if PyOD doesn't provide one
-                entity=raw_anomaly.get("entity", "unknown::unknown"),
+                timestamp=anomaly_ts,
+                entity=entity_str,
                 related_entities=[], # Fill this if PyOD extracts IPs/users
                 kill_chain_phase="unknown", # <--- Needs a real mapping strategy eventually
                 anomaly_score=raw_anomaly.get("anomaly_score", 0.99)
@@ -137,9 +168,15 @@ async def detect_anomalies(req: DetectRequest | None = None):
             # Run the candidate through your math!
             matched_cluster, active_clusters = engine.process_anomaly(candidate, active_clusters)
             matched_cluster.features.update(raw_anomaly.get("features", {}))
+
+            # Extend cluster time_to to cover the entity's latest event
+            if ts_range:
+                max_ts = ts_range[1]
+                if max_ts > matched_cluster.time_to:
+                    matched_cluster.time_to = max_ts
             
         # Attach the final clusters to the API response matching the Schema Contract
-        result["incident_clusters"] = [
+        cluster_docs = [
             {
                 "cluster_id": c.cluster_id,
                 "created_at": c.created_at.isoformat().replace("+00:00", "Z"),
@@ -152,10 +189,25 @@ async def detect_anomalies(req: DetectRequest | None = None):
                 "temporal_score": round(c.temporal_score, 2),
                 "entity_overlap_score": round(c.entity_overlap_score, 2),
                 "detected_tactics": list(c.detected_tactics),
-                "features": c.features
+                "features": c.features,
             }
             for c in active_clusters
         ]
+        result["incident_clusters"] = cluster_docs
+
+        # Persist clusters to ecs-clusters so /classify/{cluster_id} can find them
+        try:
+            es = get_es_client()
+            for doc in cluster_docs:
+                es.index(
+                    index=ES_CLUSTER_INDEX,
+                    id=doc["cluster_id"],
+                    document=doc,
+                )
+            result["clusters_stored"] = len(cluster_docs)
+        except Exception as store_err:
+            result["clusters_stored"] = 0
+            result["cluster_store_error"] = str(store_err)
         
     except ConnectionError as e:
         raise HTTPException(status_code=503, detail=str(e))
