@@ -13,7 +13,9 @@
       "Bash(curl -s http://localhost:9200/ecs-logs/_count)",
       "Bash(curl -s http://localhost:9200/ecs-features/_count)",
       "Bash(curl -s http://localhost:9200/ecs-clusters/_count)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "WebSearch",
+      "WebFetch(domain:github.com)"
     ]
   }
 }
