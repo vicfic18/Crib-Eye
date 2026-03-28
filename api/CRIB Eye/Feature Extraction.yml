@@ -10,8 +10,8 @@ http:
     type: json
     data: |-
       {
-        "time_from": "2026-03-20T00:00:00Z",
-        "window_size": "7d"
+        "time_from": "2020-11-01T00:00:00Z",
+        "time_to": "2021-01-26T23:59:59Z"
       }
   auth: inherit
 

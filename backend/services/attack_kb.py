@@ -255,3 +255,38 @@ def clear_mappings(cluster_id: str | None = None) -> int:
         cur = conn.execute("DELETE FROM cluster_mappings")
     conn.commit()
     return cur.rowcount
+
+
+# ── 7. D3FEND Mappings ───────────────────────────────────────────────────────
+
+
+def get_d3fend_mappings(technique_id: str) -> list[dict]:
+    """
+    Fetch D3FEND defensive mappings for a given MITRE ATT&CK technique ID.
+    Returns a list of defensive techniques with their tactics and URLs.
+    """
+    conn = get_connection()
+    # Check if the table exists first to avoid errors if seeding wasn't run
+    table_check = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='d3fend_mappings'"
+    ).fetchone()
+    
+    if not table_check:
+        return []
+
+    rows = conn.execute(
+        """SELECT d3fend_tactic, d3fend_technique_name, d3fend_artifact, d3fend_url
+           FROM d3fend_mappings
+           WHERE attack_technique_id = ?""",
+        (technique_id,),
+    ).fetchall()
+    
+    return [
+        {
+            "tactic": r["d3fend_tactic"],
+            "technique_name": r["d3fend_technique_name"],
+            "artifact": r["d3fend_artifact"],
+            "url": r["d3fend_url"],
+        }
+        for r in rows
+    ]
