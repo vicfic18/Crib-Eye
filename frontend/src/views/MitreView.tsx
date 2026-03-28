@@ -1,29 +1,129 @@
+import { useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { Shield, ChevronRight } from 'lucide-react'
+import { Shield, ChevronRight, Loader } from 'lucide-react'
+import type { ClassifyResult, ClusterDoc } from './ThreatConsole'
 
 /* ─────────────────────────────────────────
-   Mock Data  (swap for live API later)
+   Props
+───────────────────────────────────────── */
+interface MitreViewProps {
+  isRevisiting: boolean
+  classifyResult: ClassifyResult | null
+  clusters: ClusterDoc[]
+  isLoading: boolean
+}
+
+/* ─────────────────────────────────────────
+   Kill Chain Stage structure
 ───────────────────────────────────────── */
 interface KillChainStage {
   id: string
   tactic: string
-  techniqueId: string
-  techniqueName: string
+  techniques: { id: string; name: string; confidence: number }[]
   entities: string[]
   active: boolean
 }
 
-const KILL_CHAIN: KillChainStage[] = [
-  { id: 'recon',           tactic: 'Reconnaissance',    techniqueId: '',     techniqueName: '',                    entities: [], active: false },
-  { id: 'initial-access',  tactic: 'Initial Access',    techniqueId: 'T1110', techniqueName: 'Brute Force',        entities: ['source.ip::203.0.113.99', 'source.ip::185.220.101.47', 'user.name::root'], active: true },
-  { id: 'execution',       tactic: 'Execution',         techniqueId: '',     techniqueName: '',                    entities: [], active: false },
-  { id: 'privilege-esc',   tactic: 'Privilege Escalation', techniqueId: '', techniqueName: '',                    entities: [], active: false },
-  { id: 'defense-evasion', tactic: 'Defense Evasion',   techniqueId: '',     techniqueName: '',                    entities: [], active: false },
-  { id: 'credential-access', tactic: 'Credential Access', techniqueId: 'T1003', techniqueName: 'OS Credential Dumping', entities: ['host::ws-prod-07', 'user.name::NT AUTHORITY\\SYSTEM', 'process::powershell.exe'], active: true },
-  { id: 'lateral',         tactic: 'Lateral Movement',  techniqueId: '',     techniqueName: '',                    entities: [], active: false },
-  { id: 'exfil',           tactic: 'Exfiltration',      techniqueId: 'T1041', techniqueName: 'Exfil Over C2 Channel', entities: ['source.ip::192.168.1.5', 'host::prod-server', 'user.name::deploy'], active: true },
-  { id: 'impact',          tactic: 'Impact',            techniqueId: '',     techniqueName: '',                    entities: [], active: false },
+// All standard MITRE ATT&CK tactics in kill chain order
+const TACTIC_ORDER = [
+  { id: 'recon',             tactic: 'Reconnaissance' },
+  { id: 'resource-dev',      tactic: 'Resource Development' },
+  { id: 'initial-access',    tactic: 'Initial Access' },
+  { id: 'execution',         tactic: 'Execution' },
+  { id: 'persistence',       tactic: 'Persistence' },
+  { id: 'privilege-esc',     tactic: 'Privilege Escalation' },
+  { id: 'defense-evasion',   tactic: 'Defense Evasion' },
+  { id: 'credential-access', tactic: 'Credential Access' },
+  { id: 'discovery',         tactic: 'Discovery' },
+  { id: 'lateral',           tactic: 'Lateral Movement' },
+  { id: 'collection',        tactic: 'Collection' },
+  { id: 'c2',                tactic: 'Command and Control' },
+  { id: 'exfil',             tactic: 'Exfiltration' },
+  { id: 'impact',            tactic: 'Impact' },
 ]
+
+// Normalize tactic strings from the backend to match our tactic order
+function normalizeTactic(tactic: string): string {
+  const lower = tactic.toLowerCase().replace(/[_-]/g, ' ').trim()
+  // Map common variations
+  const map: Record<string, string> = {
+    'reconnaissance': 'Reconnaissance',
+    'resource development': 'Resource Development',
+    'initial access': 'Initial Access',
+    'execution': 'Execution',
+    'persistence': 'Persistence',
+    'privilege escalation': 'Privilege Escalation',
+    'defense evasion': 'Defense Evasion',
+    'credential access': 'Credential Access',
+    'discovery': 'Discovery',
+    'lateral movement': 'Lateral Movement',
+    'collection': 'Collection',
+    'command and control': 'Command and Control',
+    'exfiltration': 'Exfiltration',
+    'impact': 'Impact',
+  }
+  return map[lower] ?? tactic
+}
+
+function buildKillChain(
+  classifyResult: ClassifyResult | null,
+  clusters: ClusterDoc[],
+): KillChainStage[] {
+  // Collect all techniques grouped by tactic
+  const tacticMap = new Map<string, { techniques: { id: string; name: string; confidence: number }[]; entities: Set<string> }>()
+
+  if (classifyResult) {
+    for (const cr of classifyResult.results) {
+      if (!cr.success) continue
+
+      // Find associated cluster entities
+      const cluster = clusters.find((c) => c.cluster_id === cr.cluster_id)
+      const clusterEntities = cluster?.entity_ids ?? []
+
+      // Primary technique
+      if (cr.primary_technique) {
+        const tactic = normalizeTactic(cr.primary_technique.tactic)
+        if (!tacticMap.has(tactic)) {
+          tacticMap.set(tactic, { techniques: [], entities: new Set() })
+        }
+        const entry = tacticMap.get(tactic)!
+        entry.techniques.push({
+          id: cr.primary_technique.technique_id,
+          name: cr.primary_technique.name,
+          confidence: cr.primary_technique.confidence,
+        })
+        clusterEntities.forEach((e) => entry.entities.add(e))
+      }
+
+      // Secondary techniques
+      for (const st of cr.secondary_techniques ?? []) {
+        const tactic = normalizeTactic(st.tactic)
+        if (!tacticMap.has(tactic)) {
+          tacticMap.set(tactic, { techniques: [], entities: new Set() })
+        }
+        const entry = tacticMap.get(tactic)!
+        entry.techniques.push({
+          id: st.technique_id,
+          name: st.name,
+          confidence: st.confidence,
+        })
+        clusterEntities.forEach((e) => entry.entities.add(e))
+      }
+    }
+  }
+
+  // Build the kill chain
+  return TACTIC_ORDER.map((t) => {
+    const data = tacticMap.get(t.tactic)
+    return {
+      id: t.id,
+      tactic: t.tactic,
+      techniques: data?.techniques ?? [],
+      entities: data ? Array.from(data.entities) : [],
+      active: !!data,
+    }
+  })
+}
 
 const ACTIVE_COLOR = '#72edc7'
 const DIM_COLOR = '#2a3f4f'
@@ -54,16 +154,26 @@ function StageNode({ stage, index, isRevisiting }: { stage: KillChainStage; inde
         </span>
       </div>
 
-      {stage.active && stage.techniqueId && (
-        <motion.div
-          className="mitre-technique-pill"
-          initial={isRevisiting ? false : { opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: isRevisiting ? 0 : index * 0.06 + 0.3 }}
-        >
-          <span className="mitre-technique-id">{stage.techniqueId}</span>
-          <span className="mitre-technique-name">{stage.techniqueName}</span>
-        </motion.div>
+      {stage.active && stage.techniques.length > 0 && (
+        <>
+          {stage.techniques.map((tech) => (
+            <motion.div
+              key={tech.id}
+              className="mitre-technique-pill"
+              initial={isRevisiting ? false : { opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: isRevisiting ? 0 : index * 0.06 + 0.3 }}
+            >
+              <span className="mitre-technique-id">{tech.id}</span>
+              <span className="mitre-technique-name">{tech.name}</span>
+              {tech.confidence > 0 && (
+                <span style={{ fontSize: 9, color: 'var(--muted)', marginLeft: 4 }}>
+                  {(tech.confidence * 100).toFixed(0)}%
+                </span>
+              )}
+            </motion.div>
+          ))}
+        </>
       )}
 
       {stage.active && stage.entities.length > 0 && (
@@ -89,7 +199,20 @@ function Connector({ active }: { active: boolean }) {
 /* ─────────────────────────────────────────
    Main View
 ───────────────────────────────────────── */
-export default function MitreView({ isRevisiting }: { isRevisiting: boolean }) {
+export default function MitreView({
+  isRevisiting,
+  classifyResult,
+  clusters,
+  isLoading,
+}: MitreViewProps) {
+  const killChain = useMemo(
+    () => buildKillChain(classifyResult, clusters),
+    [classifyResult, clusters],
+  )
+
+  const activeStages = killChain.filter((s) => s.active)
+  const totalTechniques = activeStages.reduce((sum, s) => sum + s.techniques.length, 0)
+
   return (
     <div className="mitre-view">
       <motion.div
@@ -103,42 +226,59 @@ export default function MitreView({ isRevisiting }: { isRevisiting: boolean }) {
           <h2 className="mitre-title">MITRE ATT&CK</h2>
         </div>
         <div className="mitre-summary-badges">
-          <span className="mitre-badge mitre-badge-red">3 Techniques Detected</span>
-          <span className="mitre-badge mitre-badge-amber">INC-001 · INC-002 · INC-003</span>
+          {isLoading ? (
+            <span className="mitre-badge mitre-badge-amber" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Loader size={11} style={{ animation: 'spin 1s linear infinite' }} />
+              Classifying...
+            </span>
+          ) : (
+            <>
+              <span className="mitre-badge mitre-badge-red">
+                {totalTechniques} Technique{totalTechniques !== 1 ? 's' : ''} Detected
+              </span>
+              {clusters.length > 0 && (
+                <span className="mitre-badge mitre-badge-amber">
+                  {clusters.map((c) => c.cluster_id.slice(0, 8)).join(' · ')}
+                </span>
+              )}
+            </>
+          )}
         </div>
       </motion.div>
 
       <div className="mitre-pipeline-wrap">
         <div className="mitre-pipeline">
-          {KILL_CHAIN.map((stage, i) => (
+          {killChain.map((stage, i) => (
             <div key={stage.id} style={{ display: 'flex', alignItems: 'flex-start' }}>
               <StageNode stage={stage} index={i} isRevisiting={isRevisiting} />
-              {i < KILL_CHAIN.length - 1 && (
-                <Connector active={stage.active || KILL_CHAIN[i + 1].active} />
+              {i < killChain.length - 1 && (
+                <Connector active={stage.active || killChain[i + 1].active} />
               )}
             </div>
           ))}
         </div>
       </div>
 
-      <motion.div
-        className="mitre-path-summary"
-        initial={isRevisiting ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, delay: isRevisiting ? 0 : 0.6 }}
-      >
-        <span className="mitre-path-label">Reconstructed Attack Path</span>
-        <div className="mitre-path-chain">
-          {KILL_CHAIN.filter((s) => s.active).map((s, i, arr) => (
-            <span key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span className="mitre-path-step">{s.tactic}</span>
-              {i < arr.length - 1 && (
-                <ChevronRight size={11} style={{ color: ACTIVE_COLOR, opacity: 0.5 }} />
-              )}
-            </span>
-          ))}
-        </div>
-      </motion.div>
+      {activeStages.length > 0 && (
+        <motion.div
+          className="mitre-path-summary"
+          initial={isRevisiting ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: isRevisiting ? 0 : 0.6 }}
+        >
+          <span className="mitre-path-label">Reconstructed Attack Path</span>
+          <div className="mitre-path-chain">
+            {activeStages.map((s, i, arr) => (
+              <span key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span className="mitre-path-step">{s.tactic}</span>
+                {i < arr.length - 1 && (
+                  <ChevronRight size={11} style={{ color: ACTIVE_COLOR, opacity: 0.5 }} />
+                )}
+              </span>
+            ))}
+          </div>
+        </motion.div>
+      )}
     </div>
   )
 }

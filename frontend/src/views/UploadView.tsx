@@ -9,9 +9,10 @@ interface UploadViewProps {
   uploadHistory: LockerFile[]
   onNewUpload: (file: LockerFile) => void
   onViewAnalysis: () => void
+  isRunning?: boolean
 }
 
-type UploadState = 'idle' | 'uploading' | 'ready'
+type UploadState = 'idle' | 'ready'
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -26,67 +27,46 @@ export default function UploadView({
   uploadHistory,
   onNewUpload,
   onViewAnalysis,
+  isRunning = false,
 }: UploadViewProps) {
   const [expandedFile, setExpandedFile] = useState<number | null>(null)
   const [uploadState, setUploadState] = useState<UploadState>('idle')
-  const [uploadProgress, setUploadProgress] = useState(0)
   const [isDragOver, setIsDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  const simulateUpload = useCallback(
+  const handleFileReady = useCallback(
     (file: File) => {
       onFileSelected(file)
-      setUploadState('uploading')
-      setUploadProgress(0)
-
-      let progress = 0
-      if (progressIntervalRef.current) clearInterval(progressIntervalRef.current)
-      progressIntervalRef.current = setInterval(() => {
-        progress += Math.random() * 10 + 5
-        if (progress >= 100) {
-          progress = 100
-          clearInterval(progressIntervalRef.current!)
-          progressIntervalRef.current = null
-          setUploadProgress(100)
-          setTimeout(() => {
-            setUploadState('ready')
-            // Read file content and hoist to parent history
-            const reader = new FileReader()
-            reader.onload = (e) => {
-              const text = (e.target?.result as string) ?? ''
-              onNewUpload({
-                name: file.name,
-                size: formatBytes(file.size),
-                preview: text.slice(0, 300),
-              })
-            }
-            reader.readAsText(file)
-          }, 350)
-        } else {
-          setUploadProgress(progress)
-        }
-      }, 80)
+      setUploadState('ready')
+      // Read file content and add to evidence locker
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const text = (e.target?.result as string) ?? ''
+        onNewUpload({
+          name: file.name,
+          size: formatBytes(file.size),
+          preview: text.slice(0, 300),
+        })
+      }
+      reader.readAsText(file)
     },
     [onFileSelected, onNewUpload],
   )
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (file) simulateUpload(file)
+    if (file) handleFileReady(file)
   }
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setIsDragOver(false)
     const file = e.dataTransfer.files?.[0]
-    if (file) simulateUpload(file)
+    if (file) handleFileReady(file)
   }
 
   const handleReset = () => {
-    if (progressIntervalRef.current) clearInterval(progressIntervalRef.current)
     setUploadState('idle')
-    setUploadProgress(0)
     onFileSelected(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -179,33 +159,7 @@ export default function UploadView({
             </label>
           )}
 
-          {/* State 2: Uploading */}
-          {uploadState === 'uploading' && (
-            <div className="upload-progress-wrap">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <Upload
-                  size={36}
-                  style={{ color: '#72edc7', margin: '0 auto 14px', display: 'block' }}
-                />
-                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
-                  Transferring to evidence locker…
-                </div>
-              </div>
-              <div className="upload-progress-header">
-                <span className="upload-progress-filename">{selectedFile?.name}</span>
-                <span className="upload-progress-pct">{Math.round(uploadProgress)}%</span>
-              </div>
-              <div className="upload-progress-bar">
-                <div
-                  className="upload-progress-fill"
-                  style={{ width: `${uploadProgress}%` }}
-                />
-              </div>
-              <div className="upload-progress-label">Verifying integrity…</div>
-            </div>
-          )}
-
-          {/* State 3: Ready */}
+          {/* State 2: Ready */}
           {uploadState === 'ready' && (
             <div className="analyze-btn-wrap">
               <div style={{ textAlign: 'center', marginBottom: 12 }}>
@@ -221,12 +175,28 @@ export default function UploadView({
                   {selectedFile?.name}
                 </div>
               </div>
-              <button className="analyze-btn" onClick={onStartAnalysis}>
-                Launch Analysis
+              <button
+                className="analyze-btn"
+                onClick={onStartAnalysis}
+                disabled={isRunning}
+              >
+                {isRunning ? (
+                  <>
+                    <Upload
+                      size={14}
+                      style={{ animation: 'spin 1s linear infinite' }}
+                    />
+                    Pipeline Running...
+                  </>
+                ) : (
+                  'Launch Analysis'
+                )}
               </button>
-              <button className="analyze-reset-btn" onClick={handleReset}>
-                Choose a different file
-              </button>
+              {!isRunning && (
+                <button className="analyze-reset-btn" onClick={handleReset}>
+                  Choose a different file
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -10,7 +10,33 @@ from fastapi.responses import StreamingResponse
 
 from services import ecs_pipeline
 from services.graph_service import trigger_graph_update
+
 router = APIRouter()
+
+
+@router.get("/records")
+async def get_ecs_records(size: int = 50):
+    """Return the most recent ECS records from ecs-logs."""
+    try:
+        es = ecs_pipeline.get_es_client()
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+    if not es.indices.exists(index=ecs_pipeline.ES_INDEX):
+        return {"total": 0, "records": []}
+
+    resp = es.search(
+        index=ecs_pipeline.ES_INDEX,
+        query={"match_all": {}},
+        sort=[{"@timestamp": {"order": "desc"}}],
+        size=min(size, 200),
+    )
+
+    records = [hit["_source"] for hit in resp["hits"]["hits"]]
+    return {
+        "total": resp["hits"]["total"]["value"],
+        "records": records,
+    }
 
 MAX_UPLOAD_SIZE = int(os.environ.get("MAX_UPLOAD_SIZE", str(100 * 1024 * 1024)))
 

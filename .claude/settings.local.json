@@ -5,7 +5,11 @@
       "Bash(pdftoppm -v)",
       "Bash(pdftotext '/Users/vpranav/Downloads/Pizza Index_SSN COLLEGE OF ENGINEERING_190226.pdf' -)",
       "Bash(grep -E \"\\\\.py$|^d\")",
-      "Bash(source:*)"
+      "Bash(source:*)",
+      "Bash(find /Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/backend/api -type f -name *.py)",
+      "Bash(find /Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/backend -name README* -type f)",
+      "Bash(npx tsc:*)",
+      "Bash(npx vite:*)"
     ]
   }
 }

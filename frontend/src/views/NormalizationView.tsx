@@ -1,165 +1,186 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Terminal, Braces, CheckCircle, AlertTriangle, Zap } from 'lucide-react'
+import { Terminal, Braces, CheckCircle, AlertTriangle, Zap, Loader } from 'lucide-react'
+import type { IngestSSEEvent, EcsRecord } from './ThreatConsole'
 
 /* ─────────────────────────────────────────
-   Mock Data  (swap for live API later)
+   Props
 ───────────────────────────────────────── */
-const RAW_LOG_LINES = [
-  'Mar 15 09:41:58 prod-server sshd[4821]: Failed password for invalid user admin from 203.0.113.99 port 52341 ssh2',
-  'Mar 15 09:42:01 prod-server sshd[4822]: Failed password for root from 203.0.113.99 port 52342 ssh2',
-  'Mar 15 09:42:04 prod-server sshd[4823]: Failed password for root from 203.0.113.99 port 52343 ssh2',
-  'Mar 15 09:42:11 prod-server sshd[4831]: Failed password for invalid user admin from 192.168.1.45 port 34201 ssh2',
-  'Mar 15 09:42:15 k8s-api kube-apiserver: I0315 09:42:15 handler.go:143] kube-apiserver: GET /api/v1/namespaces/kube-system/pods 200',
-  'Mar 15 09:42:17 prod-server sudo: root : TTY=pts/0 ; PWD=/root ; USER=root ; COMMAND=/bin/bash',
-  'Mar 15 09:42:20 prod-server kernel: [UFW BLOCK] IN=eth0 OUT= SRC=10.0.0.99 DST=10.0.0.1 LEN=60 PROTO=TCP SPT=52411 DPT=22',
-  'Mar 15 09:42:22 ws-prod-07 powershell[1024]: Invoke-Mimikatz -DumpCreds executed by NT AUTHORITY\\SYSTEM',
-  'Mar 15 09:42:25 prod-server sshd[4901]: Accepted publickey for deploy from 10.0.1.5 port 44821 ssh2',
-  'Mar 15 09:42:28 prod-server auditd: type=SYSCALL msg=audit(1710495748.112:445): arch=c000003e syscall=59 success=yes exe="/bin/bash"',
-  'Mar 15 09:42:31 prod-server cron[812]: (root) CMD (/usr/lib/update-notifier/apt-check --human-readable)',
-  'Mar 15 09:42:33 prod-server sshd[4965]: Failed password for invalid user oracle from 185.220.101.47 port 41122 ssh2',
-]
-
-const ECS_RECORDS = [
-  {
-    '@timestamp': '2024-03-15T09:41:58.000Z',
-    'event.action': 'authentication_failure',
-    'event.category': 'authentication',
-    'event.outcome': 'failure',
-    'user.name': 'admin',
-    'source.ip': '203.0.113.99',
-    'source.port': 52341,
-    'process.name': 'sshd',
-    'process.pid': 4821,
-    'host.hostname': 'prod-server',
-    'network.transport': 'tcp',
-  },
-  {
-    '@timestamp': '2024-03-15T09:42:22.000Z',
-    'event.action': 'credential_dumping',
-    'event.category': 'process',
-    'event.outcome': 'success',
-    'user.name': 'NT AUTHORITY\\SYSTEM',
-    'process.name': 'powershell.exe',
-    'process.pid': 1024,
-    'host.hostname': 'ws-prod-07',
-    'process.args': ['Invoke-Mimikatz', '-DumpCreds'],
-    'threat.technique.id': 'T1003',
-  },
-  {
-    '@timestamp': '2024-03-15T09:42:28.000Z',
-    'event.action': 'executed',
-    'event.category': 'process',
-    'event.outcome': 'success',
-    'user.name': 'root',
-    'process.name': 'bash',
-    'process.executable': '/bin/bash',
-    'host.hostname': 'prod-server',
-    'audit.syscall': 'execve',
-    'audit.key': 'root_cmd',
-  },
-]
-
-const METRICS = [
-  { label: 'Logs Processed', value: '10,422', icon: CheckCircle, color: '#72edc7' },
-  { label: 'Parsing Errors', value: '0', icon: AlertTriangle, color: '#53ddb0' },
-  { label: 'Throughput', value: '1.2k/sec', icon: Zap, color: '#72edc7' },
-]
+interface NormalizationViewProps {
+  isRevisiting: boolean
+  sseEvents: IngestSSEEvent[]
+  ingestResult: IngestSSEEvent['result'] | null
+  ecsRecords: EcsRecord[]
+  ecsTotal: number
+  isLoading: boolean
+}
 
 /* ─────────────────────────────────────────
-   JSON syntax highlighter
+   Pipeline step labels for SSE stream
 ───────────────────────────────────────── */
-function highlight(json: string): string {
-  return json
-    .replace(
-      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
-      (match) => {
-        if (/^"/.test(match)) {
-          if (/:$/.test(match)) return `<span style="color:#72edc7">${match}</span>`
-          return `<span style="color:#b8e5d4">${match}</span>`
-        }
-        if (/true|false/.test(match)) return `<span style="color:#f5b86b">${match}</span>`
-        if (/null/.test(match)) return `<span style="color:#df7588">${match}</span>`
-        return `<span style="color:#a5d6f5">${match}</span>`
-      },
+const STEP_LABELS: Record<string, string> = {
+  upload: 'Upload',
+  extract_data: 'Extract Data',
+  generate_signature: 'Generate Signature',
+  llm_schema_mapper: 'LLM Schema Mapper',
+  transform_to_ecs: 'Transform to ECS',
+  es_insert: 'Elasticsearch Insert',
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  started: '#f5b86b',
+  done: '#72edc7',
+  error: '#df7588',
+  skipped: '#a1b6af',
+}
+
+/* ─────────────────────────────────────────
+   JSON syntax highlighter (trusted backend data only)
+───────────────────────────────────────── */
+function highlightJson(obj: EcsRecord): JSX.Element[] {
+  const lines: JSX.Element[] = []
+  const entries = Object.entries(obj)
+
+  lines.push(<span key="open" style={{ color: '#5a7a8a' }}>{'{'}</span>)
+  entries.forEach(([key, value], i) => {
+    const valStr = JSON.stringify(value)
+    let valColor = '#b8e5d4'
+    if (typeof value === 'boolean') valColor = '#f5b86b'
+    else if (value === null) valColor = '#df7588'
+    else if (typeof value === 'number') valColor = '#a5d6f5'
+
+    lines.push(
+      <div key={key} style={{ paddingLeft: 16 }}>
+        <span style={{ color: '#72edc7' }}>"{key}"</span>
+        <span style={{ color: '#5a7a8a' }}>: </span>
+        <span style={{ color: valColor }}>{valStr}</span>
+        {i < entries.length - 1 && <span style={{ color: '#5a7a8a' }}>,</span>}
+      </div>
     )
-    .replace(/[{}[\],]/g, (m) => `<span style="color:#5a7a8a">${m}</span>`)
+  })
+  lines.push(<span key="close" style={{ color: '#5a7a8a' }}>{'}'}</span>)
+
+  return lines
+}
+
+function formatEventDetail(evt: IngestSSEEvent): string {
+  const parts: string[] = []
+  if (evt.records != null) parts.push(`${evt.records} records`)
+  if (evt.format) parts.push(`format: ${evt.format}`)
+  if (evt.ecs_count != null) parts.push(`${evt.ecs_count} ECS docs`)
+  if (evt.inserted != null) parts.push(`${evt.inserted} inserted`)
+  if (evt.failed != null && evt.failed > 0) parts.push(`${evt.failed} failed`)
+  if (evt.cache_hit != null) parts.push(evt.cache_hit ? 'cache hit' : 'cache miss')
+  if (evt.elapsed_ms != null) parts.push(`${evt.elapsed_ms}ms`)
+  if (evt.error) parts.push(`error: ${evt.error}`)
+  return parts.join(' · ')
 }
 
 /* ─────────────────────────────────────────
    Sub-components
 ───────────────────────────────────────── */
-function RawLogStream({ isRevisiting }: { isRevisiting: boolean }) {
-  const [visibleLines, setVisibleLines] = useState<string[]>(
-    isRevisiting ? RAW_LOG_LINES : [],
-  )
+function SSEStream({ events, isRevisiting }: { events: IngestSSEEvent[]; isRevisiting: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    // If revisiting, all lines are already pre-filled — skip streaming
-    if (isRevisiting) return
-
-    let i = 0
-    const tick = () => {
-      if (i < RAW_LOG_LINES.length) {
-        setVisibleLines((prev) => [...prev, RAW_LOG_LINES[i]])
-        i++
-      } else {
-        i = 0
-        setVisibleLines([])
-      }
-    }
-    tick()
-    const id = setInterval(tick, 620)
-    return () => clearInterval(id)
-  }, [isRevisiting])
 
   useEffect(() => {
     if (containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight
     }
-  }, [visibleLines])
+  }, [events])
 
   return (
     <div className="norm-panel">
       <div className="norm-panel-header">
         <Terminal size={13} style={{ color: '#72edc7' }} />
-        <span className="norm-panel-title">Raw Ingest</span>
-        <span className="norm-live-badge">● LIVE</span>
+        <span className="norm-panel-title">Pipeline Stream</span>
+        {events.length > 0 && events[events.length - 1].status !== 'complete' && (
+          <span className="norm-live-badge">● LIVE</span>
+        )}
+        {events.length > 0 && events[events.length - 1].status === 'complete' && (
+          <span style={{ fontSize: 10, color: '#72edc7', fontFamily: 'var(--font-mono)' }}>
+            COMPLETE
+          </span>
+        )}
       </div>
       <div className="norm-log-body" ref={containerRef}>
+        {events.length === 0 && (
+          <div style={{ padding: 20, textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
+            <Loader size={16} style={{ animation: 'spin 1s linear infinite', margin: '0 auto 8px', display: 'block' }} />
+            Waiting for pipeline events...
+          </div>
+        )}
         <AnimatePresence initial={false}>
-          {visibleLines.map((line, i) => (
-            <motion.div
-              key={`${i}-${line.slice(0, 20)}`}
-              initial={isRevisiting ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-              className="norm-log-line"
-            >
-              <span className="norm-log-ts">{line.slice(0, 15)}</span>
-              <span className="norm-log-rest">{line.slice(15)}</span>
-            </motion.div>
-          ))}
+          {events.map((evt, i) => {
+            const stepLabel = evt.step ? (STEP_LABELS[evt.step] ?? evt.step) : 'Pipeline'
+            const statusColor = STATUS_COLORS[evt.status ?? ''] ?? 'var(--muted)'
+            const detail = formatEventDetail(evt)
+
+            return (
+              <motion.div
+                key={i}
+                initial={isRevisiting ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25 }}
+                className="norm-log-line"
+              >
+                <span className="norm-log-ts" style={{ color: statusColor, minWidth: 70 }}>
+                  [{(evt.status ?? 'info').toUpperCase()}]
+                </span>
+                <span style={{ color: '#72edc7', marginRight: 8, fontWeight: 600 }}>
+                  {stepLabel}
+                </span>
+                {detail && (
+                  <span className="norm-log-rest" style={{ color: 'var(--muted)' }}>
+                    {detail}
+                  </span>
+                )}
+              </motion.div>
+            )
+          })}
         </AnimatePresence>
       </div>
     </div>
   )
 }
 
-function EcsViewer({ isRevisiting }: { isRevisiting: boolean }) {
+function EcsViewer({
+  isRevisiting,
+  ecsRecords,
+}: {
+  isRevisiting: boolean
+  ecsRecords: EcsRecord[]
+}) {
   const [activeIdx, setActiveIdx] = useState(0)
 
   useEffect(() => {
-    if (isRevisiting) return
+    if (isRevisiting || ecsRecords.length === 0) return
     const id = setInterval(() => {
-      setActiveIdx((i) => (i + 1) % ECS_RECORDS.length)
+      setActiveIdx((i) => (i + 1) % ecsRecords.length)
     }, 2800)
     return () => clearInterval(id)
-  }, [isRevisiting])
+  }, [isRevisiting, ecsRecords.length])
 
-  const record = ECS_RECORDS[activeIdx]
-  const json = JSON.stringify(record, null, 2)
+  const safeIdx = ecsRecords.length > 0 ? activeIdx % ecsRecords.length : 0
+
+  if (ecsRecords.length === 0) {
+    return (
+      <div className="norm-panel">
+        <div className="norm-panel-header">
+          <Braces size={13} style={{ color: '#72edc7' }} />
+          <span className="norm-panel-title">ECS Output</span>
+          <span className="norm-ecs-badge">Elastic Common Schema</span>
+        </div>
+        <div className="norm-ecs-body" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 12 }}>
+            <Loader size={16} style={{ animation: 'spin 1s linear infinite', margin: '0 auto 8px', display: 'block' }} />
+            ECS records will appear after ingestion...
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const record = ecsRecords[safeIdx]
 
   return (
     <div className="norm-panel">
@@ -171,24 +192,31 @@ function EcsViewer({ isRevisiting }: { isRevisiting: boolean }) {
       <div className="norm-ecs-body">
         <AnimatePresence mode="wait">
           <motion.pre
-            key={activeIdx}
+            key={safeIdx}
             className="norm-ecs-pre"
             initial={isRevisiting ? false : { opacity: 0, x: 10 }}
             animate={{ opacity: 1, x: 0 }}
             exit={isRevisiting ? {} : { opacity: 0, x: -10 }}
             transition={{ duration: 0.3 }}
-            dangerouslySetInnerHTML={{ __html: highlight(json) }}
-          />
+            style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}
+          >
+            {highlightJson(record)}
+          </motion.pre>
         </AnimatePresence>
       </div>
       <div className="norm-ecs-footer">
-        {ECS_RECORDS.map((_, i) => (
+        {ecsRecords.slice(0, 10).map((_, i) => (
           <button
             key={i}
-            className={`norm-ecs-dot${i === activeIdx ? ' active' : ''}`}
+            className={`norm-ecs-dot${i === safeIdx ? ' active' : ''}`}
             onClick={() => setActiveIdx(i)}
           />
         ))}
+        {ecsRecords.length > 10 && (
+          <span style={{ fontSize: 9, color: 'var(--muted)', marginLeft: 4 }}>
+            +{ecsRecords.length - 10} more
+          </span>
+        )}
       </div>
     </div>
   )
@@ -197,12 +225,44 @@ function EcsViewer({ isRevisiting }: { isRevisiting: boolean }) {
 /* ─────────────────────────────────────────
    Main View
 ───────────────────────────────────────── */
-export default function NormalizationView({ isRevisiting }: { isRevisiting: boolean }) {
+export default function NormalizationView({
+  isRevisiting,
+  sseEvents,
+  ingestResult,
+  ecsRecords,
+  ecsTotal,
+  isLoading,
+}: NormalizationViewProps) {
+  const logsProcessed = ingestResult?.records_processed ?? (isLoading ? 0 : ecsRecords.length)
+  const insertFailed = ingestResult?.failed ?? 0
+  const elapsedMs = ingestResult?.elapsed_ms
+
+  const metrics = [
+    {
+      label: 'Logs Processed',
+      value: logsProcessed > 0 ? logsProcessed.toLocaleString() : isLoading ? '...' : '0',
+      icon: CheckCircle,
+      color: '#72edc7',
+    },
+    {
+      label: 'Insert Failures',
+      value: insertFailed > 0 ? insertFailed.toLocaleString() : isLoading ? '...' : '0',
+      icon: AlertTriangle,
+      color: insertFailed > 0 ? '#df7588' : '#53ddb0',
+    },
+    {
+      label: 'Pipeline Time',
+      value: elapsedMs != null ? `${(elapsedMs / 1000).toFixed(1)}s` : isLoading ? '...' : '--',
+      icon: Zap,
+      color: '#72edc7',
+    },
+  ]
+
   return (
     <div className="norm-view">
       {/* Metric Bar */}
       <div className="norm-metric-bar">
-        {METRICS.map((m, i) => (
+        {metrics.map((m, i) => (
           <motion.div
             key={m.label}
             className="norm-metric-card"
@@ -227,7 +287,7 @@ export default function NormalizationView({ isRevisiting }: { isRevisiting: bool
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.45, delay: isRevisiting ? 0 : 0.15 }}
         >
-          <RawLogStream isRevisiting={isRevisiting} />
+          <SSEStream events={sseEvents} isRevisiting={isRevisiting} />
         </motion.div>
         <motion.div
           style={{ flex: 1, minWidth: 0, display: 'flex' }}
@@ -235,7 +295,7 @@ export default function NormalizationView({ isRevisiting }: { isRevisiting: bool
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.45, delay: isRevisiting ? 0 : 0.25 }}
         >
-          <EcsViewer isRevisiting={isRevisiting} />
+          <EcsViewer isRevisiting={isRevisiting} ecsRecords={ecsRecords} />
         </motion.div>
       </div>
     </div>
