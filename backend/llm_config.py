@@ -3,7 +3,7 @@ import os
 # One unified variable to toggle which model AND provider runs.
 # e.g., "lm_studio/qwen3.5-9b-claude-4.6-opus-uncensored-kullback-leibler"
 # e.g., "ollama_chat/gpt-oss:120b-cloud"
-LLM_MODEL = os.environ.get("LLM_MODEL", "lm_studio/qwen3.5-9b-claude-4.6-opus-uncensored-kullback-leibler")
+LLM_MODEL = os.environ.get("LLM_MODEL", "ollama_chat/gpt-oss:120b-cloud")
 
 # Auto-correct older 'openai/' prompts to map cleanly over to lm_studio proxy
 if LLM_MODEL.startswith("openai/"):
