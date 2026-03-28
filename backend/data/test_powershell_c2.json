@@ -1,0 +1,172 @@
+{
+  "cluster": {
+    "cluster_id": "cl_ps_3712bf1b",
+    "created_at": "2026-03-28T10:34:00Z",
+    "entity_ids": [
+      "user.name::john.doe",
+      "source.ip::10.10.2.44"
+    ],
+    "time_from": "2026-03-28T10:30:00Z",
+    "time_to": "2026-03-28T10:34:00Z",
+    "anomaly_score": 0.96,
+    "coherence_score": 0.93,
+    "temporal_score": 0.98,
+    "entity_overlap_score": 0.9,
+    "detected_tactics": [
+      "Execution",
+      "Command and Control"
+    ],
+    "features": {
+      "event_count__sum_values": 6.0,
+      "event_count__maximum": 6.0,
+      "unique_actions__maximum": 4.0,
+      "unique_source_ips__maximum": 1.0,
+      "write_ratio__maximum": 0.0,
+      "write_ratio__mean": 0.0
+    }
+  },
+  "events": [
+    {
+      "@timestamp": "2026-03-28T10:30:00Z",
+      "event": {
+        "action": "ProcessCreate",
+        "provider": "Sysmon"
+      },
+      "process": {
+        "name": "powershell.exe",
+        "command_line": "powershell.exe -enc SQBFAFgAIAAoAE4AZQB3AC0A...",
+        "parent": {
+          "name": "winword.exe"
+        },
+        "pid": 4821
+      },
+      "user": {
+        "name": "john.doe"
+      },
+      "host": {
+        "name": "wkstn-224"
+      },
+      "source": {
+        "ip": "10.10.2.44"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T10:30:30Z",
+      "event": {
+        "action": "NetworkConnection",
+        "provider": "Sysmon"
+      },
+      "process": {
+        "name": "powershell.exe",
+        "pid": 4821
+      },
+      "destination": {
+        "ip": "185.234.72.19",
+        "port": 443,
+        "bytes": 2048576
+      },
+      "source": {
+        "ip": "10.10.2.44",
+        "port": 52100
+      },
+      "network": {
+        "transport": "tcp",
+        "protocol": "https"
+      },
+      "user": {
+        "name": "john.doe"
+      },
+      "host": {
+        "name": "wkstn-224"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T10:31:00Z",
+      "event": {
+        "action": "FileCreate",
+        "provider": "Sysmon"
+      },
+      "file": {
+        "path": "C:\\Users\\john.doe\\AppData\\Local\\Temp\\svc_update.exe"
+      },
+      "process": {
+        "name": "powershell.exe",
+        "pid": 4821
+      },
+      "user": {
+        "name": "john.doe"
+      },
+      "host": {
+        "name": "wkstn-224"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T10:31:30Z",
+      "event": {
+        "action": "ProcessCreate",
+        "provider": "Sysmon"
+      },
+      "process": {
+        "name": "svc_update.exe",
+        "command_line": "svc_update.exe --install",
+        "parent": {
+          "name": "powershell.exe"
+        },
+        "pid": 5102
+      },
+      "user": {
+        "name": "john.doe"
+      },
+      "host": {
+        "name": "wkstn-224"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T10:32:00Z",
+      "event": {
+        "action": "ServiceInstalled",
+        "provider": "System"
+      },
+      "process": {
+        "name": "svc_update.exe",
+        "pid": 5102
+      },
+      "user": {
+        "name": "SYSTEM"
+      },
+      "host": {
+        "name": "wkstn-224"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T10:33:00Z",
+      "event": {
+        "action": "NetworkConnection",
+        "provider": "Sysmon"
+      },
+      "process": {
+        "name": "svc_update.exe",
+        "pid": 5102
+      },
+      "destination": {
+        "ip": "185.234.72.19",
+        "port": 443,
+        "bytes": 512
+      },
+      "source": {
+        "ip": "10.10.2.44",
+        "port": 52200
+      },
+      "network": {
+        "transport": "tcp",
+        "protocol": "https"
+      },
+      "user": {
+        "name": "SYSTEM"
+      },
+      "host": {
+        "name": "wkstn-224"
+      }
+    }
+  ]
+}

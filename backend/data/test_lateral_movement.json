@@ -1,0 +1,230 @@
+{
+  "cluster": {
+    "cluster_id": "cl_lm_14024d3a",
+    "created_at": "2026-03-28T11:10:00Z",
+    "entity_ids": [
+      "user.name::admin_svc",
+      "source.ip::10.10.1.1"
+    ],
+    "time_from": "2026-03-28T11:00:00Z",
+    "time_to": "2026-03-28T11:10:00Z",
+    "anomaly_score": 0.91,
+    "coherence_score": 0.87,
+    "temporal_score": 0.92,
+    "entity_overlap_score": 0.85,
+    "features": {
+      "event_count__sum_values": 8.0,
+      "event_count__maximum": 8.0,
+      "unique_actions__maximum": 2.0,
+      "unique_source_ips__maximum": 1.0,
+      "write_ratio__maximum": 0.0,
+      "write_ratio__mean": 0.0
+    }
+  },
+  "events": [
+    {
+      "@timestamp": "2026-03-28T11:00:00Z",
+      "event": {
+        "action": "ProcessCreate",
+        "provider": "Sysmon"
+      },
+      "process": {
+        "name": "psexec.exe",
+        "command_line": "psexec.exe \\\\wkstn-101 -s cmd.exe",
+        "parent": {
+          "name": "cmd.exe"
+        }
+      },
+      "user": {
+        "name": "admin_svc"
+      },
+      "host": {
+        "name": "dc-01"
+      },
+      "destination": {
+        "ip": "10.10.1.101",
+        "port": 445
+      },
+      "source": {
+        "ip": "10.10.1.1"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:00:30Z",
+      "event": {
+        "action": "NetworkConnection",
+        "provider": "Sysmon"
+      },
+      "destination": {
+        "ip": "10.10.1.101",
+        "port": 445
+      },
+      "source": {
+        "ip": "10.10.1.1",
+        "port": 49000
+      },
+      "network": {
+        "transport": "tcp"
+      },
+      "user": {
+        "name": "admin_svc"
+      },
+      "host": {
+        "name": "dc-01"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:02:00Z",
+      "event": {
+        "action": "ProcessCreate",
+        "provider": "Sysmon"
+      },
+      "process": {
+        "name": "psexec.exe",
+        "command_line": "psexec.exe \\\\wkstn-102 -s cmd.exe",
+        "parent": {
+          "name": "cmd.exe"
+        }
+      },
+      "user": {
+        "name": "admin_svc"
+      },
+      "host": {
+        "name": "dc-01"
+      },
+      "destination": {
+        "ip": "10.10.1.102",
+        "port": 445
+      },
+      "source": {
+        "ip": "10.10.1.1"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:02:30Z",
+      "event": {
+        "action": "NetworkConnection",
+        "provider": "Sysmon"
+      },
+      "destination": {
+        "ip": "10.10.1.102",
+        "port": 445
+      },
+      "source": {
+        "ip": "10.10.1.1",
+        "port": 49001
+      },
+      "network": {
+        "transport": "tcp"
+      },
+      "user": {
+        "name": "admin_svc"
+      },
+      "host": {
+        "name": "dc-01"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:04:00Z",
+      "event": {
+        "action": "ProcessCreate",
+        "provider": "Sysmon"
+      },
+      "process": {
+        "name": "psexec.exe",
+        "command_line": "psexec.exe \\\\wkstn-103 -s cmd.exe",
+        "parent": {
+          "name": "cmd.exe"
+        }
+      },
+      "user": {
+        "name": "admin_svc"
+      },
+      "host": {
+        "name": "dc-01"
+      },
+      "destination": {
+        "ip": "10.10.1.103",
+        "port": 445
+      },
+      "source": {
+        "ip": "10.10.1.1"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:04:30Z",
+      "event": {
+        "action": "NetworkConnection",
+        "provider": "Sysmon"
+      },
+      "destination": {
+        "ip": "10.10.1.103",
+        "port": 445
+      },
+      "source": {
+        "ip": "10.10.1.1",
+        "port": 49002
+      },
+      "network": {
+        "transport": "tcp"
+      },
+      "user": {
+        "name": "admin_svc"
+      },
+      "host": {
+        "name": "dc-01"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:06:00Z",
+      "event": {
+        "action": "ProcessCreate",
+        "provider": "Sysmon"
+      },
+      "process": {
+        "name": "psexec.exe",
+        "command_line": "psexec.exe \\\\srv-db-01 -s cmd.exe",
+        "parent": {
+          "name": "cmd.exe"
+        }
+      },
+      "user": {
+        "name": "admin_svc"
+      },
+      "host": {
+        "name": "dc-01"
+      },
+      "destination": {
+        "ip": "10.10.2.50",
+        "port": 445
+      },
+      "source": {
+        "ip": "10.10.1.1"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:06:30Z",
+      "event": {
+        "action": "NetworkConnection",
+        "provider": "Sysmon"
+      },
+      "destination": {
+        "ip": "10.10.2.50",
+        "port": 445
+      },
+      "source": {
+        "ip": "10.10.1.1",
+        "port": 49003
+      },
+      "network": {
+        "transport": "tcp"
+      },
+      "user": {
+        "name": "admin_svc"
+      },
+      "host": {
+        "name": "dc-01"
+      }
+    }
+  ]
+}

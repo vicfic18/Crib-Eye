@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api import ingest
 from api import features
+from api import classify
 
 app = FastAPI(title="CRIB'S EYE API")
 
@@ -16,6 +17,7 @@ app.add_middleware(
 
 app.include_router(ingest.router, prefix="/ingest", tags=["ingest"])
 app.include_router(features.router, prefix="/features", tags=["features"])
+app.include_router(classify.router, prefix="/classify", tags=["classify"])
 
 
 @app.get("/health")

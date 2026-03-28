@@ -1,0 +1,1656 @@
+{
+  "cluster": {
+    "cluster_id": "cl_bf_9e6758f7",
+    "created_at": "2026-03-28T09:56:00Z",
+    "entity_ids": [
+      "source.ip::198.51.100.42",
+      "user.name::user_0",
+      "user.name::user_1",
+      "user.name::user_2"
+    ],
+    "time_from": "2026-03-28T09:50:00Z",
+    "time_to": "2026-03-28T09:56:00Z",
+    "anomaly_score": 0.94,
+    "coherence_score": 0.82,
+    "temporal_score": 0.95,
+    "entity_overlap_score": 0.7,
+    "features": {
+      "event_count__sum_values": 51.0,
+      "event_count__maximum": 51.0,
+      "unique_actions__maximum": 2.0,
+      "unique_source_ips__maximum": 1.0,
+      "write_ratio__maximum": 0.0,
+      "write_ratio__mean": 0.0
+    }
+  },
+  "events": [
+    {
+      "@timestamp": "2026-03-28T09:50:00Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_4",
+        "email": "user_4@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44000
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:50:06Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_9",
+        "email": "user_9@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44001
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:50:12Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_4",
+        "email": "user_4@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44002
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:50:18Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_9",
+        "email": "user_9@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44003
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:50:24Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_0",
+        "email": "user_0@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44004
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:50:30Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_1",
+        "email": "user_1@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44005
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:50:36Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_2",
+        "email": "user_2@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44006
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:50:42Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_0",
+        "email": "user_0@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44007
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:50:48Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_5",
+        "email": "user_5@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44008
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:50:54Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_8",
+        "email": "user_8@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44009
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:00Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_6",
+        "email": "user_6@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44010
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:06Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_0",
+        "email": "user_0@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44011
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:12Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_0",
+        "email": "user_0@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44012
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:18Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_8",
+        "email": "user_8@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44013
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:24Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_6",
+        "email": "user_6@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44014
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:30Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_4",
+        "email": "user_4@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44015
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:36Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_4",
+        "email": "user_4@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44016
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:42Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_2",
+        "email": "user_2@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44017
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:48Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_3",
+        "email": "user_3@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44018
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:51:54Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_9",
+        "email": "user_9@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44019
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:00Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_9",
+        "email": "user_9@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44020
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:06Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_0",
+        "email": "user_0@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44021
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:12Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_3",
+        "email": "user_3@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44022
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:18Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_6",
+        "email": "user_6@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44023
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:24Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_6",
+        "email": "user_6@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44024
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:30Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_8",
+        "email": "user_8@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44025
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:36Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_9",
+        "email": "user_9@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44026
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:42Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_1",
+        "email": "user_1@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44027
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:48Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_9",
+        "email": "user_9@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44028
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:52:54Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_4",
+        "email": "user_4@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44029
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:00Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_8",
+        "email": "user_8@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44030
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:06Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_8",
+        "email": "user_8@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44031
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:12Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_9",
+        "email": "user_9@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44032
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:18Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_7",
+        "email": "user_7@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44033
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:24Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_3",
+        "email": "user_3@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44034
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:30Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_0",
+        "email": "user_0@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44035
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:36Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_4",
+        "email": "user_4@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44036
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:42Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_3",
+        "email": "user_3@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44037
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:48Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_8",
+        "email": "user_8@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44038
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:53:54Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_6",
+        "email": "user_6@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44039
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:00Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_3",
+        "email": "user_3@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44040
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:06Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_3",
+        "email": "user_3@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44041
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:12Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_0",
+        "email": "user_0@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44042
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:18Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_7",
+        "email": "user_7@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44043
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:24Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_4",
+        "email": "user_4@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44044
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:30Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_5",
+        "email": "user_5@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44045
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:36Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_1",
+        "email": "user_1@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44046
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:42Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_2",
+        "email": "user_2@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44047
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:48Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_1",
+        "email": "user_1@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44048
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:54:54Z",
+      "event": {
+        "action": "UserLoginFailed",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "failure"
+      },
+      "user": {
+        "name": "user_7",
+        "email": "user_7@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44049
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      },
+      "error": {
+        "code": "50126",
+        "message": "InvalidPasswordOrUsername"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T09:55:30Z",
+      "event": {
+        "action": "UserLoggedIn",
+        "provider": "AzureActiveDirectory",
+        "category": [
+          "authentication"
+        ],
+        "type": [
+          "start"
+        ],
+        "outcome": "success"
+      },
+      "user": {
+        "name": "user_3",
+        "email": "user_3@corp.example.com"
+      },
+      "source": {
+        "ip": "198.51.100.42",
+        "port": 44100
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "123456789"
+        }
+      }
+    }
+  ]
+}

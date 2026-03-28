@@ -1,0 +1,800 @@
+{
+  "cluster": {
+    "cluster_id": "cl_dns_19bf3ee2",
+    "created_at": "2026-03-28T11:36:00Z",
+    "entity_ids": [
+      "source.ip::10.10.3.30"
+    ],
+    "time_from": "2026-03-28T11:30:00Z",
+    "time_to": "2026-03-28T11:36:00Z",
+    "anomaly_score": 0.88,
+    "coherence_score": 0.75,
+    "temporal_score": 0.9,
+    "entity_overlap_score": 0.6,
+    "features": {
+      "event_count__sum_values": 25.0,
+      "event_count__maximum": 25.0,
+      "unique_actions__maximum": 1.0,
+      "unique_source_ips__maximum": 1.0,
+      "write_ratio__maximum": 0.0,
+      "write_ratio__mean": 0.0
+    }
+  },
+  "events": [
+    {
+      "@timestamp": "2026-03-28T11:30:00Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "8cbbd54a33cf80f005508028bcd56f2b76fb4e4c1e6b57422d9f68160068.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1200
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:30:12Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "fad8df746b823d87c0c0918be84474d34148a71ff70decd9bb41fa44440e.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1201
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:30:24Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "a4d997fbc7d6aef7a860b788d56e6ebad0dbcf787158d5a64835ed4343ed.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1202
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:30:36Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "2a09c2b4820df1918589b8d1e7c318bc25a917241ff679322a3d929c30c5.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1203
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:30:48Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "1e646f57153db1afb8000b45344c27ed77a11b6954df23a23d650a4da035.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1204
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:31:00Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "d8d9337e934a0f70d174914115ebda81f079bf5afd7610abc3c03bb847cd.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1205
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:31:12Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "a802c4b25a5c310a966928750d7a54104384f77567ded48e9ccd29ebefd7.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1206
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:31:24Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "6829bd36ac1c6a24b768b150c2e45580205c49758698c228193dd488efce.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1207
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:31:36Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "4184a147ccacf8e732627ab3e38ee463a0e8c2ff84df4fcc9fed21026b7c.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1208
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:31:48Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "3eb2876f7cb1ad8ebbe1727a756736f093d81f31d6b3f8c2bafb674004f2.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1209
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:32:00Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "4d299de9478c3b7b3badf88e64376be5e1dcb6728f8176b4a06f4f5b194b.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1210
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:32:12Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "dc11f1056aff33714ba70446c00e8c6a7b756f739cf413dd649f9f0aeee6.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1211
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:32:24Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "23fda4c369bd924f15c71a078f374d9936e20d09f3cb4ae6cb42e6b7e977.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1212
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:32:36Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "e944613a6e1b205fa95c31c1f62e16958111c0b86c8678d4e80cc6694692.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1213
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:32:48Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "f04c7a7ad04db7e4a6c24e20573429d90465117dfb0a84d13b5ca1cbf9e4.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1214
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:33:00Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "37e0bda50be4324fc45ef62a505694ed331e77cf92118f3be0e358a3f5c9.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1215
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:33:12Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "e154b13f6d610d78a4dc103335d6f2451ad9718e028f7e4b7e7878d16335.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1216
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:33:24Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "8e0cce605208767b2faeffd706191ea5692d1b8778a2a0f68246c521e969.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1217
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:33:36Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "8740105e6fdf1a7602cde9a5d19b14cb9a5b56827f0227c59f1a20f957c6.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1218
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:33:48Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "3f57234ed0493ea4aa9c403a055e68d1adbd2a01eccf1888d459ba966a53.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1219
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:34:00Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "1826d76a75363115501c405a99feeba86542ee39fdb243f1f96dfadc3c7c.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1220
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:34:12Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "f54f3dc4cb6120bdc7b49a29ad6824a2ca1376b4888e4c3279ffbba423fd.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1221
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:34:24Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "937ecb17b8a70a70f22d74d5cb504dabb3f09f73dba702b8e0bfef50dd90.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1222
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:34:36Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "aa268557b8ec245b8cb4d53bf246771f14eda9d5802618e2fb929981ada2.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1223
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T11:34:48Z",
+      "event": {
+        "action": "DnsQuery",
+        "provider": "Sysmon"
+      },
+      "dns": {
+        "question": {
+          "name": "7911a96f9e756d6fd6f25e4647f1c9755c59e9a64ec799bbd1efa3828712.data.evil-c2.example.com",
+          "type": "TXT"
+        }
+      },
+      "process": {
+        "name": "svchost.exe",
+        "pid": 1224
+      },
+      "source": {
+        "ip": "10.10.3.30"
+      },
+      "destination": {
+        "ip": "10.10.0.1",
+        "port": 53
+      },
+      "host": {
+        "name": "wkstn-330"
+      },
+      "network": {
+        "transport": "udp",
+        "protocol": "dns"
+      }
+    }
+  ]
+}

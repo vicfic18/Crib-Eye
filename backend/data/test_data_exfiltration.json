@@ -1,0 +1,115 @@
+{
+  "cluster": {
+    "cluster_id": "cl_exf_21de6941",
+    "created_at": "2026-03-28T12:06:00Z",
+    "entity_ids": [
+      "user.name::finance_analyst",
+      "source.ip::10.10.5.20"
+    ],
+    "time_from": "2026-03-28T12:00:00Z",
+    "time_to": "2026-03-28T12:06:00Z",
+    "anomaly_score": 0.93,
+    "coherence_score": 0.88,
+    "temporal_score": 0.94,
+    "entity_overlap_score": 0.92,
+    "features": {
+      "event_count__sum_values": 4.0,
+      "event_count__maximum": 4.0,
+      "unique_actions__maximum": 3.0,
+      "unique_source_ips__maximum": 1.0,
+      "write_ratio__maximum": 0.0,
+      "write_ratio__mean": 0.0
+    }
+  },
+  "events": [
+    {
+      "@timestamp": "2026-03-28T12:00:00Z",
+      "event": {
+        "action": "ProcessCreate",
+        "provider": "Sysmon"
+      },
+      "process": {
+        "name": "7z.exe",
+        "command_line": "7z.exe a -p C:\\temp\\data.7z C:\\Users\\finance_analyst\\Documents\\*"
+      },
+      "user": {
+        "name": "finance_analyst"
+      },
+      "host": {
+        "name": "wkstn-finance-01"
+      },
+      "source": {
+        "ip": "10.10.5.20"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:02:00Z",
+      "event": {
+        "action": "FileCreate",
+        "provider": "Sysmon"
+      },
+      "file": {
+        "path": "C:\\temp\\data.7z",
+        "size": 52428800
+      },
+      "user": {
+        "name": "finance_analyst"
+      },
+      "host": {
+        "name": "wkstn-finance-01"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:03:00Z",
+      "event": {
+        "action": "NetworkConnection",
+        "provider": "Sysmon"
+      },
+      "destination": {
+        "ip": "104.248.55.99",
+        "port": 443,
+        "bytes": 52428800
+      },
+      "source": {
+        "ip": "10.10.5.20",
+        "port": 55100
+      },
+      "network": {
+        "transport": "tcp",
+        "protocol": "https"
+      },
+      "user": {
+        "name": "finance_analyst"
+      },
+      "host": {
+        "name": "wkstn-finance-01"
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:05:00Z",
+      "event": {
+        "action": "NetworkConnection",
+        "provider": "Sysmon"
+      },
+      "destination": {
+        "ip": "104.248.55.99",
+        "port": 443,
+        "bytes": 31457280
+      },
+      "source": {
+        "ip": "10.10.5.20",
+        "port": 55200
+      },
+      "network": {
+        "transport": "tcp",
+        "protocol": "https"
+      },
+      "user": {
+        "name": "finance_analyst"
+      },
+      "host": {
+        "name": "wkstn-finance-01"
+      }
+    }
+  ]
+}

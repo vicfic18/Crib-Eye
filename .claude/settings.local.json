@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(brew install:*)",
+      "Bash(pdftoppm -v)",
+      "Bash(pdftotext '/Users/vpranav/Downloads/Pizza Index_SSN COLLEGE OF ENGINEERING_190226.pdf' -)"
+    ]
+  }
+}

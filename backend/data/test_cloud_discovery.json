@@ -1,0 +1,338 @@
+{
+  "cluster": {
+    "cluster_id": "cl_disc_4ae73bab",
+    "created_at": "2026-03-28T12:35:00Z",
+    "entity_ids": [
+      "user.name::recon_user",
+      "source.ip::203.0.113.100"
+    ],
+    "time_from": "2026-03-28T12:30:00Z",
+    "time_to": "2026-03-28T12:35:00Z",
+    "anomaly_score": 0.85,
+    "coherence_score": 0.7,
+    "temporal_score": 0.88,
+    "entity_overlap_score": 0.95,
+    "features": {
+      "event_count__sum_values": 13.0,
+      "event_count__maximum": 13.0,
+      "unique_actions__maximum": 13.0,
+      "unique_source_ips__maximum": 1.0,
+      "write_ratio__maximum": 0.0,
+      "write_ratio__mean": 0.0
+    }
+  },
+  "events": [
+    {
+      "@timestamp": "2026-03-28T12:30:00Z",
+      "event": {
+        "action": "DescribeInstances",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:30:18Z",
+      "event": {
+        "action": "DescribeVpcs",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:30:36Z",
+      "event": {
+        "action": "ListBuckets",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:30:54Z",
+      "event": {
+        "action": "GetBucketAcl",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:31:12Z",
+      "event": {
+        "action": "ListUsers",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:31:30Z",
+      "event": {
+        "action": "ListRoles",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:31:48Z",
+      "event": {
+        "action": "DescribeSecurityGroups",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:32:06Z",
+      "event": {
+        "action": "DescribeSubnets",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:32:24Z",
+      "event": {
+        "action": "GetAccountSummary",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:32:42Z",
+      "event": {
+        "action": "DescribeRegions",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:33:00Z",
+      "event": {
+        "action": "ListAccessKeys",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:33:18Z",
+      "event": {
+        "action": "GetUser",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    },
+    {
+      "@timestamp": "2026-03-28T12:33:36Z",
+      "event": {
+        "action": "ListPolicies",
+        "provider": "cloudtrail"
+      },
+      "user": {
+        "name": "recon_user"
+      },
+      "source": {
+        "ip": "203.0.113.100"
+      },
+      "cloud": {
+        "region": "us-east-1",
+        "account": {
+          "id": "987654321"
+        }
+      },
+      "aws": {
+        "cloudtrail": {
+          "read_only": true
+        }
+      }
+    }
+  ]
+}
