@@ -6,6 +6,7 @@ FastAPI endpoints for triggering feature extraction and inspecting results.
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from scipy.stats import percentileofscore
 
 from services.feature_extraction import (
     run_feature_extraction,
@@ -52,7 +53,10 @@ async def get_latest_features(size: int = 20):
         raise HTTPException(status_code=503, detail=str(e))
 
     if not es.indices.exists(index=ES_FEATURE_INDEX):
-        return {"features": [], "message": "Feature index does not exist yet. Run extraction first."}
+        return {
+            "features": [],
+            "message": "Feature index does not exist yet. Run extraction first.",
+        }
 
     resp = es.search(
         index=ES_FEATURE_INDEX,
@@ -103,24 +107,27 @@ async def detect_anomalies(req: DetectRequest | None = None):
     try:
         # 1. Teammate's Code runs first (Isolation Forest)
         result = run_anomaly_detection(contamination=contamination)
-        
+
         # ### PIZZA INDEX INTEGRATION: Step 2 (Clustering) ###
-        
+
         # Initialize your engine
         engine = CorrelationEngine(
             temporal_window_hours=4.0,
             similarity_threshold=0.65,
             w_coherence=0.4,
             w_temporal=0.3,
-            w_entity=0.3
+            w_entity=0.3,
         )
-        
+
         # We start with an empty cluster list (in production, you'd pull active clusters from ES here)
         active_clusters = []
-        
+
         # We need to map PyOD's output to your CandidateAnomaly contract
         # Assuming run_anomaly_detection returns a dict with an 'anomalies' list
         pyod_anomalies = result.get("anomalies", [])
+
+        # Extract all anomaly scores for percentile calculation
+        all_anomaly_scores = [a.get("anomaly_score", 0.0) for a in pyod_anomalies]
 
         # Look up actual event timestamps for anomalous entities from ecs-logs
         es = get_es_client()
@@ -132,7 +139,7 @@ async def detect_anomalies(req: DetectRequest | None = None):
                 try:
                     agg_resp = es.search(
                         index=ES_LOG_INDEX,
-                        query={"term": {field: value}},
+                        query={"match_phrase": {field: value}},
                         size=0,
                         aggs={
                             "min_ts": {"min": {"field": "@timestamp"}},
@@ -150,7 +157,6 @@ async def detect_anomalies(req: DetectRequest | None = None):
                     pass
 
         for idx, raw_anomaly in enumerate(pyod_anomalies):
-
             entity_str = raw_anomaly.get("entity", "unknown::unknown")
             # Use actual event timestamp if available, fall back to now
             ts_range = entity_timestamps.get(entity_str)
@@ -160,43 +166,60 @@ async def detect_anomalies(req: DetectRequest | None = None):
                 id=f"anomaly-{idx}",
                 timestamp=anomaly_ts,
                 entity=entity_str,
-                related_entities=[], # Fill this if PyOD extracts IPs/users
-                kill_chain_phase="unknown", # <--- Needs a real mapping strategy eventually
-                anomaly_score=raw_anomaly.get("anomaly_score", 0.99)
+                related_entities=[],  # Fill this if PyOD extracts IPs/users
+                kill_chain_phase="unknown",  # <--- Needs a real mapping strategy eventually
+                anomaly_score=raw_anomaly.get("anomaly_score", 0.99),
             )
-            
+
             # Run the candidate through your math!
-            matched_cluster, active_clusters = engine.process_anomaly(candidate, active_clusters)
+            matched_cluster, active_clusters = engine.process_anomaly(
+                candidate, active_clusters
+            )
             matched_cluster.features.update(raw_anomaly.get("features", {}))
 
-        # Extend each cluster's time_to AFTER all clustering is done,
+        # Extend each cluster's time range AFTER all clustering is done,
         # so the temporal window isn't blown out during candidate processing.
         for cl in active_clusters:
             for eid in cl.entity_ids:
                 ts_range = entity_timestamps.get(eid)
                 if ts_range:
+                    min_ts = ts_range[0]
+                    if min_ts < cl.time_from:
+                        cl.time_from = min_ts
                     max_ts = ts_range[1]
                     if max_ts > cl.time_to:
                         cl.time_to = max_ts
 
         # Attach the final clusters to the API response matching the Schema Contract
-        cluster_docs = [
-            {
-                "cluster_id": c.cluster_id,
-                "created_at": c.created_at.isoformat().replace("+00:00", "Z"),
-                "time_from": c.time_from.isoformat().replace("+00:00", "Z"),
-                "time_to": c.time_to.isoformat().replace("+00:00", "Z"),
-                "entity_ids": list(c.entity_ids),
-                "anomaly_ids": c.anomaly_ids,
-                "anomaly_score": round(c.anomaly_score, 2),
-                "coherence_score": round(c.coherence_score, 2),
-                "temporal_score": round(c.temporal_score, 2),
-                "entity_overlap_score": round(c.entity_overlap_score, 2),
-                "detected_tactics": list(c.detected_tactics),
-                "features": c.features,
-            }
-            for c in active_clusters
-        ]
+        cluster_docs = []
+        for c in active_clusters:
+            cluster_anomaly_score = c.anomaly_score
+            cluster_percentile = (
+                percentileofscore(
+                    all_anomaly_scores, cluster_anomaly_score, kind="rank"
+                )
+                / 100.0
+            )
+            cluster_confidence_percentile = f"{round(cluster_percentile * 100, 1)}%"
+
+            cluster_docs.append(
+                {
+                    "cluster_id": c.cluster_id,
+                    "created_at": c.created_at.isoformat().replace("+00:00", "Z"),
+                    "time_from": c.time_from.isoformat().replace("+00:00", "Z"),
+                    "time_to": c.time_to.isoformat().replace("+00:00", "Z"),
+                    "entity_ids": list(c.entity_ids),
+                    "anomaly_ids": c.anomaly_ids,
+                    "anomaly_score": round(c.anomaly_score, 2),
+                    "confidence_score": round(cluster_percentile, 4),
+                    "confidence_percentile": cluster_confidence_percentile,
+                    "coherence_score": round(c.coherence_score, 2),
+                    "temporal_score": round(c.temporal_score, 2),
+                    "entity_overlap_score": round(c.entity_overlap_score, 2),
+                    "detected_tactics": list(c.detected_tactics),
+                    "features": c.features,
+                }
+            )
         result["incident_clusters"] = cluster_docs
 
         # Persist clusters to ecs-clusters so /classify/{cluster_id} can find them
@@ -208,11 +231,14 @@ async def detect_anomalies(req: DetectRequest | None = None):
                     id=doc["cluster_id"],
                     document=doc,
                 )
+            # Make clusters immediately searchable for classification phase
+            if cluster_docs:
+                es.indices.refresh(index=ES_CLUSTER_INDEX)
             result["clusters_stored"] = len(cluster_docs)
         except Exception as store_err:
             result["clusters_stored"] = 0
             result["cluster_store_error"] = str(store_err)
-        
+
     except ConnectionError as e:
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
@@ -230,7 +256,10 @@ async def clear_features():
             es.indices.delete(index=ES_FEATURE_INDEX)
             return {"success": True, "message": f"Index '{ES_FEATURE_INDEX}' deleted."}
         else:
-            return {"success": True, "message": f"Index '{ES_FEATURE_INDEX}' does not exist."}
+            return {
+                "success": True,
+                "message": f"Index '{ES_FEATURE_INDEX}' does not exist.",
+            }
     except ConnectionError as e:
         raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:

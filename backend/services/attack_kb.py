@@ -103,7 +103,9 @@ def score_candidates_by_keywords(
         tech = _row_to_technique(r)
         tech["keyword_score"] = r["keyword_score"]
         tech["match_count"] = r["match_count"]
-        tech["matched_keywords"] = r["matched_keywords"].split(",") if r["matched_keywords"] else []
+        tech["matched_keywords"] = (
+            r["matched_keywords"].split(",") if r["matched_keywords"] else []
+        )
         results.append(tech)
 
     return results
@@ -183,78 +185,6 @@ def compute_datasource_bonus(
     # Bonus proportional to coverage, capped at 0.15
     coverage = len(overlap) / len(tech_datasources)
     return round(min(coverage * 0.15, 0.15), 4)
-
-
-# ── 6. Classification result storage ─────────────────────────────────────────
-
-
-def store_mapping(
-    cluster_id: str,
-    technique_id: str,
-    score: float,
-    matched_keywords: list[str],
-    supporting_event_ids: list[str],
-    explanation: str,
-    method: str = "idf",
-    created_at: str = "",
-) -> int:
-    """Insert a classification mapping result."""
-    conn = get_connection()
-    cur = conn.execute(
-        """INSERT INTO cluster_mappings
-           (cluster_id, technique_id, score, matched_keywords,
-            supporting_event_ids, explanation, method, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-        (
-            cluster_id,
-            technique_id,
-            score,
-            json.dumps(matched_keywords),
-            json.dumps(supporting_event_ids),
-            explanation,
-            method,
-            created_at,
-        ),
-    )
-    conn.commit()
-    return cur.lastrowid
-
-
-def get_mappings_for_cluster(cluster_id: str) -> list[dict]:
-    """Fetch all stored mappings for a cluster."""
-    conn = get_connection()
-    rows = conn.execute(
-        """SELECT * FROM cluster_mappings
-           WHERE cluster_id = ?
-           ORDER BY score DESC""",
-        (cluster_id,),
-    ).fetchall()
-    return [
-        {
-            "cluster_id": r["cluster_id"],
-            "technique_id": r["technique_id"],
-            "score": r["score"],
-            "matched_keywords": json.loads(r["matched_keywords"]),
-            "supporting_event_ids": json.loads(r["supporting_event_ids"]),
-            "explanation": r["explanation"],
-            "method": r["method"],
-            "created_at": r["created_at"],
-        }
-        for r in rows
-    ]
-
-
-def clear_mappings(cluster_id: str | None = None) -> int:
-    """Delete mappings."""
-    conn = get_connection()
-    if cluster_id:
-        cur = conn.execute(
-            "DELETE FROM cluster_mappings WHERE cluster_id = ?", (cluster_id,)
-        )
-    else:
-        cur = conn.execute("DELETE FROM cluster_mappings")
-    conn.commit()
-    return cur.rowcount
 
 
 # ── 7. D3FEND Mappings ───────────────────────────────────────────────────────

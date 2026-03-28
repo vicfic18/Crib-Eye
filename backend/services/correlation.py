@@ -248,14 +248,20 @@ class CorrelationEngine:
 
         if best_cluster is not None and best_scores["final"] >= self.similarity_threshold:
             # Merge into existing cluster
+            n_prev = len(best_cluster.anomalies)
             best_cluster.anomalies.append(candidate)
             best_cluster.anomaly_ids.append(candidate.id)
             best_cluster.time_to = max(
                 _ensure_utc(best_cluster.time_to), _ensure_utc(candidate.timestamp)
             )
             best_cluster.entity_ids = best_cluster.entity_ids | _entity_set(candidate)
-            best_cluster.temporal_score = best_scores["temporal"]
-            best_cluster.entity_overlap_score = best_scores["entity"]
+            # Running average for temporal and entity overlap (coherence is already whole-cluster)
+            best_cluster.temporal_score = (
+                (best_cluster.temporal_score * n_prev + best_scores["temporal"]) / (n_prev + 1)
+            )
+            best_cluster.entity_overlap_score = (
+                (best_cluster.entity_overlap_score * n_prev + best_scores["entity"]) / (n_prev + 1)
+            )
             best_cluster.coherence_score = best_scores["coherence"]
             best_cluster.anomaly_score = max(best_cluster.anomaly_score, candidate.anomaly_score)
             if candidate.kill_chain_phase != "unknown":

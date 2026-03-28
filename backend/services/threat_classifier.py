@@ -9,10 +9,11 @@ No curated rules.  No hand-authored per-technique mappings.
 Scoring is uniform across all 691 techniques.
 
 The output enriches ECS events with threat.* fields and stores
-classification results in both SQLite and Elasticsearch.
+classification results in Elasticsearch.
 """
 
 import json
+import math
 import os
 import re
 from datetime import datetime, timezone
@@ -35,9 +36,6 @@ from services.attack_kb import (
     score_candidates_by_keywords,
     get_sequences_for_technique,
     compute_datasource_bonus,
-    store_mapping,
-    get_mappings_for_cluster,
-    clear_mappings,
 )
 
 
@@ -188,7 +186,7 @@ def fetch_cluster_events(
         if "::" not in eid:
             continue
         field, value = eid.split("::", 1)
-        should_clauses.append({"term": {field: value}})
+        should_clauses.append({"match_phrase": {field: value}})
 
     if not should_clauses:
         return []
@@ -206,7 +204,8 @@ def fetch_cluster_events(
     docs: list[dict] = []
     try:
         resp = es.search(
-            index=ES_LOG_INDEX, query=query,
+            index=ES_LOG_INDEX,
+            query=query,
             size=min(max_docs, 1000),
             sort=[{"@timestamp": "asc"}],
             scroll="2m",
@@ -267,12 +266,22 @@ def score_all_candidates(
     # ── Step 2: Apply generic priors ─────────────────────────────────────
 
     cluster_tactics = cluster.get("detected_tactics", []) if cluster else []
-    # Singletons default to perfect scores (1.0) which they haven't earned.
-    # Only apply context bonus for multi-anomaly clusters.
+    # Context bonus requires real evidence:
+    # - Kill-chain bonus only applies when tactics have been detected (not all "unknown")
+    # - Temporal bonus only applies for multi-anomaly clusters with real temporal scores
     anomaly_ids = cluster.get("anomaly_ids", []) if cluster else []
     is_singleton = len(anomaly_ids) <= 1
-    kill_chain = 0.0 if is_singleton else (cluster.get("coherence_score", 0.0) if cluster else 0.0)
-    temporal = 0.0 if is_singleton else (cluster.get("temporal_score", 0.0) if cluster else 0.0)
+    has_real_tactics = bool(cluster_tactics)
+    kill_chain = (
+        (cluster.get("coherence_score", 0.0) if cluster else 0.0)
+        if (not is_singleton and has_real_tactics)
+        else 0.0
+    )
+    temporal = (
+        (cluster.get("temporal_score", 0.0) if cluster else 0.0)
+        if not is_singleton
+        else 0.0
+    )
 
     results = []
     for tech in candidates:
@@ -291,10 +300,7 @@ def score_all_candidates(
                     break
 
         # Cluster context bonuses
-        context_bonus = (
-            kill_chain * KILL_CHAIN_WEIGHT
-            + temporal * TEMPORAL_WEIGHT
-        )
+        context_bonus = kill_chain * KILL_CHAIN_WEIGHT + temporal * TEMPORAL_WEIGHT
 
         raw_score = keyword_score + ds_bonus + seq_bonus + context_bonus
         confidence = min(raw_score, 1.0)
@@ -302,22 +308,24 @@ def score_all_candidates(
         if confidence < MIN_SCORE:
             continue
 
-        results.append({
-            "technique_id": tech["technique_id"],
-            "name": tech["name"],
-            "tactics": tech["tactics"],
-            "tactic_phases": tech["tactic_phases"],
-            "score": round(confidence, 4),
-            "raw_score": round(raw_score, 4),
-            "keyword_score": round(keyword_score, 4),
-            "ds_bonus": round(ds_bonus, 4),
-            "seq_bonus": round(seq_bonus, 4),
-            "context_bonus": round(context_bonus, 4),
-            "matched_keywords": tech["matched_keywords"],
-            "match_count": tech["match_count"],
-            "is_subtechnique": tech.get("is_subtechnique", False),
-            "method": "idf",
-        })
+        results.append(
+            {
+                "technique_id": tech["technique_id"],
+                "name": tech["name"],
+                "tactics": tech["tactics"],
+                "tactic_phases": tech["tactic_phases"],
+                "score": round(confidence, 4),
+                "raw_score": round(raw_score, 4),
+                "keyword_score": round(keyword_score, 4),
+                "ds_bonus": round(ds_bonus, 4),
+                "seq_bonus": round(seq_bonus, 4),
+                "context_bonus": round(context_bonus, 4),
+                "matched_keywords": tech["matched_keywords"],
+                "match_count": tech["match_count"],
+                "is_subtechnique": tech.get("is_subtechnique", False),
+                "method": "idf",
+            }
+        )
 
     # ── Step 3: Sort, deduplicate, and normalize ──────────────────────────
 
@@ -340,20 +348,21 @@ def score_all_candidates(
         else:
             if tid in accepted_subs:
                 sub_scores = [
-                    f["raw_score"] for f in filtered
+                    f["raw_score"]
+                    for f in filtered
                     if f["technique_id"].startswith(tid + ".")
                 ]
                 if sub_scores and max(sub_scores) >= r["raw_score"] * 0.9:
                     continue
             filtered.append(r)
 
-    # Normalize scores relative to the top candidate so the ranking is visible
+    # Compute meaningful absolute confidence using logistic scaling.
+    # raw_score is the sum of IDF weights + bonuses (unbounded).
+    # Map it to [0, 1] with a logistic curve centered at 0.35 so that:
+    #   raw ~0.10 → ~10% confidence,  raw ~0.35 → ~50%,  raw ~0.70 → ~90%
     top = filtered[:MAX_RESULTS]
-    if top:
-        max_raw = top[0]["raw_score"]
-        if max_raw > 0:
-            for r in top:
-                r["score"] = round(r["raw_score"] / max_raw, 4)
+    for r in top:
+        r["score"] = round(1.0 / (1.0 + math.exp(-8.0 * (r["raw_score"] - 0.35))), 4)
 
     return top
 
@@ -402,17 +411,31 @@ def _build_llm_classify_prompt(
     sampled_events = []
     for evt in events[:10]:
         trimmed = {}
-        for key in ("@timestamp", "event", "process", "user", "source",
-                     "destination", "network", "file", "dns", "cloud"):
+        for key in (
+            "@timestamp",
+            "event",
+            "process",
+            "user",
+            "source",
+            "destination",
+            "network",
+            "file",
+            "dns",
+            "cloud",
+        ):
             val = evt.get(key)
             if val:
                 trimmed[key] = val
         sampled_events.append(trimmed)
 
-    return json.dumps({
-        "cluster": cluster_summary,
-        "sample_events": sampled_events,
-    }, indent=2, default=str)
+    return json.dumps(
+        {
+            "cluster": cluster_summary,
+            "sample_events": sampled_events,
+        },
+        indent=2,
+        default=str,
+    )
 
 
 def llm_classify(
@@ -442,23 +465,25 @@ def llm_classify(
 
             results = []
             for tech in parsed.get("techniques", []):
-                results.append({
-                    "technique_id": tech.get("technique_id", ""),
-                    "name": tech.get("name", ""),
-                    "tactics": [tech.get("tactic", "")],
-                    "tactic_phases": [],
-                    "score": round(float(tech.get("confidence", 0.5)), 4),
-                    "raw_score": round(float(tech.get("confidence", 0.5)), 4),
-                    "keyword_score": 0.0,
-                    "ds_bonus": 0.0,
-                    "seq_bonus": 0.0,
-                    "context_bonus": 0.0,
-                    "matched_keywords": [],
-                    "match_count": 0,
-                    "is_subtechnique": "." in tech.get("technique_id", ""),
-                    "method": "llm",
-                    "explanation": tech.get("explanation", ""),
-                })
+                results.append(
+                    {
+                        "technique_id": tech.get("technique_id", ""),
+                        "name": tech.get("name", ""),
+                        "tactics": [tech.get("tactic", "")],
+                        "tactic_phases": [],
+                        "score": round(float(tech.get("confidence", 0.5)), 4),
+                        "raw_score": round(float(tech.get("confidence", 0.5)), 4),
+                        "keyword_score": 0.0,
+                        "ds_bonus": 0.0,
+                        "seq_bonus": 0.0,
+                        "context_bonus": 0.0,
+                        "matched_keywords": [],
+                        "match_count": 0,
+                        "is_subtechnique": "." in tech.get("technique_id", ""),
+                        "method": "llm",
+                        "explanation": tech.get("explanation", ""),
+                    }
+                )
 
             print(f"  [threat_classifier] LLM returned {len(results)} techniques")
             return results
@@ -607,9 +632,7 @@ def _generate_explanation(primary: dict, all_results: list[dict]) -> str:
         parts.append(primary["explanation"])
 
     if len(all_results) > 1:
-        secondary = [
-            f"{r['technique_id']} ({r['score']:.2f})" for r in all_results[1:]
-        ]
+        secondary = [f"{r['technique_id']} ({r['score']:.2f})" for r in all_results[1:]]
         parts.append(f"Secondary techniques: {', '.join(secondary)}.")
 
     return " ".join(parts)
@@ -661,9 +684,7 @@ def run_threat_classification(
         time_from = cluster.get("time_from", "")
         time_to = cluster.get("time_to", "")
         if entity_ids and time_from and time_to:
-            cluster_events = fetch_cluster_events(
-                es, entity_ids, time_from, time_to
-            )
+            cluster_events = fetch_cluster_events(es, entity_ids, time_from, time_to)
         else:
             cluster_events = []
 
@@ -716,31 +737,9 @@ def run_threat_classification(
 
     stored_es = False
     try:
-        stored_es = store_classification_es(
-            es, cluster_id, results, enriched_events
-        )
+        stored_es = store_classification_es(es, cluster_id, results, enriched_events)
     except Exception as exc:
         print(f"  [threat_classifier] ES storage error: {exc}")
-
-    now_iso = datetime.now(timezone.utc).isoformat()
-    event_ids = [
-        evt.get("_id", evt.get("event", {}).get("id", ""))
-        for evt in enriched_events
-    ]
-    for r in results:
-        try:
-            store_mapping(
-                cluster_id=cluster_id,
-                technique_id=r["technique_id"],
-                score=r["score"],
-                matched_keywords=r["matched_keywords"],
-                supporting_event_ids=event_ids[:50],
-                explanation=_generate_explanation(r, results),
-                method=r["method"],
-                created_at=now_iso,
-            )
-        except Exception as exc:
-            print(f"  [threat_classifier] SQLite storage error: {exc}")
 
     primary = results[0]
     return {
