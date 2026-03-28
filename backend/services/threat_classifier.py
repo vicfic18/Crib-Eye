@@ -22,11 +22,9 @@ from typing import Any
 import litellm
 from elasticsearch import Elasticsearch
 
+from llm_config import LLM_MODEL, LLM_BASE_URL, LLM_MAX_RETRIES
 from services.ecs_pipeline import (
     get_es_client,
-    OLLAMA_MODEL,
-    OLLAMA_BASE_URL,
-    LLM_MAX_RETRIES,
     _extract_json_from_text,
 )
 from services.attack_kb import (
@@ -93,22 +91,33 @@ def extract_event_keywords(events: list[dict]) -> tuple[list[str], set[str]]:
         if parent:
             keywords.add(parent.lower().replace(".exe", ""))
 
-        # Command line — split into tokens
+        # Command line & arguments
         cmd = _safe_get(evt, "process.command_line") or ""
+        if not cmd:
+            args = _safe_get(evt, "process.args") or []
+            if args and isinstance(args, list):
+                cmd = " ".join(str(a) for a in args)
         if cmd:
             field_names.add("process.command_line")
-            tokens = re.findall(r"[a-z][a-z0-9_-]{2,}", cmd.lower())
+            # Extract alphanumeric sequences length >= 3
+            tokens = re.findall(r"[a-z0-9][a-z0-9_-]{2,}", cmd.lower())
             keywords.update(tokens)
 
-        # Event action — split camelCase and snake_case
-        action = _safe_get(evt, "event.action") or ""
-        if action:
-            field_names.add("event.action")
-            # camelCase split: "CreateAccessKey" → ["create", "access", "key"]
-            parts = re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z]|$)", action)
-            keywords.update(p.lower() for p in parts if len(p) > 2)
-            # Also add the full action lowercased
-            keywords.add(action.lower())
+        # Event action, reason, outcome
+        for field in ["event.action", "event.outcome", "event.reason"]:
+            val = _safe_get(evt, field) or ""
+            if val:
+                field_names.add(field)
+                # camelCase split: "CreateAccessKey" → ["create", "access", "key"]
+                parts = re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z]|$)", str(val))
+                keywords.update(p.lower() for p in parts if len(p) > 2)
+                keywords.add(str(val).lower())
+
+        # Raw message or original log text
+        msg = _safe_get(evt, "message") or _safe_get(evt, "event.original") or ""
+        if msg:
+            tokens = re.findall(r"[a-z][a-z0-9_-]{2,}", str(msg).lower())
+            keywords.update(tokens)
 
         # Network
         if _safe_get(evt, "source.ip"):
@@ -129,19 +138,30 @@ def extract_event_keywords(events: list[dict]) -> tuple[list[str], set[str]]:
         dns_name = _safe_get(evt, "dns.question.name") or ""
         if dns_name:
             field_names.add("dns.question.name")
+            parts = dns_name.lower().split('.')
+            keywords.update(p for p in parts if len(p) > 2)
             keywords.add("dns")
 
         # File
-        fpath = _safe_get(evt, "file.path") or ""
+        fpath = _safe_get(evt, "file.path") or _safe_get(evt, "file.name") or ""
         if fpath:
             field_names.add("file.path")
-            # Extract filename and extension
-            parts = re.findall(r"[a-z][a-z0-9_-]{2,}", fpath.lower())
+            parts = re.findall(r"[a-z0-9][a-z0-9_-]{2,}", fpath.lower())
+            keywords.update(parts)
+            
+        # Registry
+        reg = _safe_get(evt, "registry.key") or _safe_get(evt, "registry.path") or ""
+        if reg:
+            field_names.add("registry.key")
+            parts = re.findall(r"[a-z0-9][a-z0-9_-]{2,}", reg.lower())
             keywords.update(parts)
 
         # User
-        if _safe_get(evt, "user.name"):
+        user = _safe_get(evt, "user.name") or ""
+        if user:
             field_names.add("user.name")
+            if len(user) > 2:
+                keywords.add(user.lower())
 
         # Cloud
         if _safe_get(evt, "cloud.region"):
@@ -356,11 +376,11 @@ def score_all_candidates(
 
     # Compute meaningful absolute confidence using logistic scaling.
     # raw_score is the sum of IDF weights + bonuses (unbounded).
-    # Map it to [0, 1] with a logistic curve centered at 0.35 so that:
-    #   raw ~0.10 → ~10% confidence,  raw ~0.35 → ~50%,  raw ~0.70 → ~90%
+    # Map it to [0, 1] with a logistic curve centered at 1.0 (to avoid saturation)
+    # Steepness 3.0 allows raw scores of 1.7 to map to ~90% and 2.5 to ~98%
     top = filtered[:MAX_RESULTS]
     for r in top:
-        r["score"] = round(1.0 / (1.0 + math.exp(-8.0 * (r["raw_score"] - 0.35))), 4)
+        r["score"] = round(1.0 / (1.0 + math.exp(-3.0 * (r["raw_score"] - 1.0))), 4)
 
     return top
 
@@ -449,8 +469,8 @@ def llm_classify(
     for attempt in range(1, LLM_MAX_RETRIES + 1):
         try:
             response = litellm.completion(
-                model=OLLAMA_MODEL,
-                api_base=OLLAMA_BASE_URL,
+                model=LLM_MODEL,
+                api_base=LLM_BASE_URL,
                 messages=[
                     {"role": "system", "content": CLASSIFY_SYSTEM_PROMPT},
                     {"role": "user", "content": user_prompt},
