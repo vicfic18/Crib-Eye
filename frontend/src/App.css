@@ -1,0 +1,462 @@
+/* ═══════════════════════════════════════
+   Dashboard Shell
+   ═══════════════════════════════════════ */
+.dash {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-0);
+  color: var(--text);
+}
+
+/* ═══════════════════════════════════════
+   Top Bar
+   ═══════════════════════════════════════ */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  padding: 0 24px;
+  background: var(--surface-0);
+  border-bottom: 1px solid var(--line-soft);
+  flex-shrink: 0;
+}
+
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.topbar-logo {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+
+.topbar-label {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.topbar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line-soft);
+}
+
+.topbar-tag {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.topbar-tag.right {
+  text-align: right;
+}
+
+.tag-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.01em;
+}
+
+.tag-label {
+  font-size: 9px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+/* ═══════════════════════════════════════
+   Body Grid
+   ═══════════════════════════════════════ */
+.dash-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 1px;
+  background: var(--line-soft);
+}
+
+.col-left,
+.col-right {
+  background: var(--bg-0);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.col-right {
+  background: var(--bg-1);
+}
+
+/* ═══════════════════════════════════════
+   Cards
+   ═══════════════════════════════════════ */
+.card {
+  border: 1px solid var(--line-soft);
+  background: var(--surface-0);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.card-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+
+.card-subtitle {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.card-body {
+  padding: 16px;
+}
+
+/* ── Pipeline card stretches ── */
+.card-pipeline {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.card-pipeline .card-body {
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* ═══════════════════════════════════════
+   File Upload
+   ═══════════════════════════════════════ */
+.file-zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: 1px dashed var(--line-soft);
+  background: var(--surface-1);
+  padding: 20px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.file-zone:hover {
+  border-color: var(--line);
+  background: var(--surface-2);
+}
+
+.file-zone-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.file-zone-text {
+  font-size: 13px;
+  color: var(--text);
+  text-align: center;
+  word-break: break-all;
+}
+
+.file-zone-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.action-btn {
+  width: 100%;
+  margin-top: 12px;
+  justify-content: center;
+  border: none;
+  background: var(--line);
+  color: #0a1f18;
+  font-weight: 700;
+  font-size: 13px;
+  height: 38px;
+  transition: background 0.15s;
+}
+
+.action-btn:hover {
+  background: #84f2d1;
+}
+
+.action-btn:disabled {
+  opacity: 0.3;
+}
+
+/* ═══════════════════════════════════════
+   Session Card
+   ═══════════════════════════════════════ */
+.session-indicator {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.si-streaming {
+  color: #f5b86b;
+  background: rgba(245, 184, 107, 0.1);
+}
+
+.si-complete {
+  color: #53ddb0;
+  background: rgba(83, 221, 176, 0.1);
+}
+
+.si-error {
+  color: #df7588;
+  background: rgba(223, 117, 136, 0.1);
+}
+
+.stat-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stat.full {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.stat-label {
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.stat-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.stat-value.mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* ── Progress Bar ── */
+.progress-bar {
+  height: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background: var(--line);
+  transition: width 0.35s ease;
+}
+
+/* ═══════════════════════════════════════
+   Error Card
+   ═══════════════════════════════════════ */
+.card-error {
+  border-color: rgba(223, 117, 136, 0.3);
+}
+
+.error-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #df7588;
+}
+
+.error-text {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #ffd2da;
+  line-height: 1.5;
+}
+
+/* ═══════════════════════════════════════
+   Result
+   ═══════════════════════════════════════ */
+.result-pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  color: #c8f5e4;
+  white-space: pre-wrap;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+/* ═══════════════════════════════════════
+   Empty State
+   ═══════════════════════════════════════ */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.empty-state p {
+  font-size: 13px;
+  max-width: 28ch;
+  line-height: 1.5;
+}
+
+/* ═══════════════════════════════════════
+   Chain-of-Thought Lines (connector)
+   ═══════════════════════════════════════ */
+.cot-line {
+  background: var(--line-soft);
+}
+
+/* ═══════════════════════════════════════
+   Status Dots — flat, no glow
+   ═══════════════════════════════════════ */
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50% !important;
+  flex-shrink: 0;
+}
+
+.status-idle {
+  background: var(--line-soft);
+}
+
+.status-started {
+  background: #f5b86b;
+  animation: blink 1.4s ease-in-out infinite;
+}
+
+.status-done,
+.status-skipped {
+  background: #53ddb0;
+}
+
+.status-error {
+  background: #df7588;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* ═══════════════════════════════════════
+   Step Name & Tag
+   ═══════════════════════════════════════ */
+.step-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.step-tag {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.tag-done,
+.tag-skipped {
+  color: #53ddb0;
+  background: rgba(83, 221, 176, 0.1);
+}
+
+.tag-started {
+  color: #f5b86b;
+  background: rgba(245, 184, 107, 0.1);
+}
+
+.tag-error {
+  color: #df7588;
+  background: rgba(223, 117, 136, 0.1);
+}
+
+/* ═══════════════════════════════════════
+   Event Items
+   ═══════════════════════════════════════ */
+.evt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b8e5d4;
+  background: var(--surface-1);
+  border: 1px solid var(--line-soft);
+  padding: 6px 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ═══════════════════════════════════════
+   Responsive
+   ═══════════════════════════════════════ */
+@media (max-width: 860px) {
+  .topbar-right {
+    display: none;
+  }
+
+  .dash-body {
+    grid-template-columns: 1fr;
+  }
+
+  .col-left,
+  .col-right {
+    padding: 16px;
+  }
+}
