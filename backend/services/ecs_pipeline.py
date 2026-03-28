@@ -321,66 +321,95 @@ def _is_ecs_compatible_event_type_value(value: Any) -> bool:
     return False
 
 
-def _normalize_mapping(sample_record: dict[str, Any], raw_mapping: dict) -> dict[str, str]:
-    normalized: dict[str, str] = {}
+def _normalize_mapping(sample_record: dict[str, Any], raw_mapping: dict) -> dict[str, Any]:
+    normalized: dict[str, Any] = {}
 
     for raw_key in sample_record:
         sample_value = sample_record[raw_key]
         target = raw_mapping.get(raw_key, f"labels.{raw_key}")
 
-        if not isinstance(target, str):
-            normalized[raw_key] = (
-                _structured_fallback_target(sample_record, raw_key)
-                if isinstance(sample_value, (dict, list))
-                else f"labels.{raw_key}"
-            )
-            continue
+        def normalize_single_target(t: Any) -> str:
+            if not isinstance(t, str):
+                return (
+                    _structured_fallback_target(sample_record, raw_key)
+                    if isinstance(sample_value, (dict, list))
+                    else f"labels.{raw_key}"
+                )
 
-        target = target.strip().strip("`").strip()
-        target = target.strip('"').strip("'").strip()
+            t = t.strip().strip("`").strip()
+            t = t.strip('"').strip("'").strip()
 
-        if not target:
-            normalized[raw_key] = (
-                _structured_fallback_target(sample_record, raw_key)
-                if isinstance(sample_value, (dict, list))
-                else f"labels.{raw_key}"
-            )
-            continue
+            if not t:
+                return (
+                    _structured_fallback_target(sample_record, raw_key)
+                    if isinstance(sample_value, (dict, list))
+                    else f"labels.{raw_key}"
+                )
 
-        if target in {"labels", "label"} or "original_key_name" in target:
-            normalized[raw_key] = (
-                _structured_fallback_target(sample_record, raw_key)
-                if isinstance(sample_value, (dict, list))
-                else f"labels.{raw_key}"
-            )
-            continue
+            if t in {"labels", "label"} or "original_key_name" in t:
+                return (
+                    _structured_fallback_target(sample_record, raw_key)
+                    if isinstance(sample_value, (dict, list))
+                    else f"labels.{raw_key}"
+                )
 
-        if target.startswith("labels."):
-            normalized[raw_key] = (
-                _structured_fallback_target(sample_record, raw_key)
-                if isinstance(sample_value, (dict, list))
-                else target
-            )
-            continue
+            if t.startswith("labels."):
+                return (
+                    _structured_fallback_target(sample_record, raw_key)
+                    if isinstance(sample_value, (dict, list))
+                    else t
+                )
 
-        candidate = target.lower()
-        if not _ECS_FIELD_PATTERN.fullmatch(candidate):
-            normalized[raw_key] = (
-                _structured_fallback_target(sample_record, raw_key)
-                if isinstance(sample_value, (dict, list))
-                else f"labels.{raw_key}"
-            )
-            continue
+            candidate = t.lower()
+            if not _ECS_FIELD_PATTERN.fullmatch(candidate):
+                return (
+                    _structured_fallback_target(sample_record, raw_key)
+                    if isinstance(sample_value, (dict, list))
+                    else f"labels.{raw_key}"
+                )
 
-        if candidate == "event.type" and not _is_ecs_compatible_event_type_value(
-            sample_value
-        ):
-            normalized[raw_key] = "event.action"
-            continue
+            if candidate == "event.type" and not _is_ecs_compatible_event_type_value(
+                sample_value
+            ):
+                return "event.action"
 
-        normalized[raw_key] = candidate
+            return candidate
 
-    if "@timestamp" not in normalized.values():
+        # Handle extraction dict: {"_self": "...", "_extract": {"subKey": "ecs.field"}}
+        if isinstance(target, dict) and "_self" in target:
+            self_target = normalize_single_target(target["_self"])
+            extract_map = {}
+            if "_extract" in target and isinstance(target["_extract"], dict):
+                for sub_key, sub_target in target["_extract"].items():
+                    if isinstance(sub_target, str):
+                        sub_candidate = sub_target.strip().lower()
+                        if _ECS_FIELD_PATTERN.fullmatch(sub_candidate):
+                            extract_map[sub_key] = sub_candidate
+            if extract_map:
+                normalized[raw_key] = {"_self": self_target, "_extract": extract_map}
+            else:
+                normalized[raw_key] = self_target
+        elif isinstance(target, list):
+            norm_list = []
+            for t in target:
+                n = normalize_single_target(t)
+                if n not in norm_list:
+                    norm_list.append(n)
+            normalized[raw_key] = norm_list[0] if len(norm_list) == 1 else norm_list
+        else:
+            normalized[raw_key] = normalize_single_target(target)
+
+    all_normalized_values = []
+    for v in normalized.values():
+        if isinstance(v, dict) and "_self" in v:
+            all_normalized_values.append(v["_self"])
+            all_normalized_values.extend(v.get("_extract", {}).values())
+        elif isinstance(v, list):
+            all_normalized_values.extend(v)
+        else:
+            all_normalized_values.append(v)
+
+    if "@timestamp" not in all_normalized_values:
         timestamp_key = _pick_best_timestamp_key(sample_record)
         if timestamp_key is not None:
             normalized[timestamp_key] = "@timestamp"
@@ -484,15 +513,37 @@ def transform_to_ecs(state: PipelineState) -> dict:
     ecs_records: list[dict] = []
 
     for record in state["parsed_records"]:
-        # 1. Map to flat dotted keys (your existing logic)
+        # 1. Map to flat dotted keys
         flat_ecs_record = {}
         for k, v in record.items():
-            mapped_key = mapping.get(k, f"labels.{k}")
-            # ECS labels are strictly string-to-string. Stringify complex objects in labels.
-            # Prefix with __JSON__: to prevent ES from auto-parsing JSON-like strings.
-            if mapped_key.startswith("labels.") and isinstance(v, (dict, list)):
-                v = "__JSON__:" + json.dumps(v)
-            flat_ecs_record[mapped_key] = v
+            mapped = mapping.get(k, f"labels.{k}")
+
+            # Extraction mapping: {"_self": "...", "_extract": {"subKey": "ecs.field"}}
+            if isinstance(mapped, dict) and "_self" in mapped:
+                self_target = mapped["_self"]
+                val = v
+                if self_target.startswith("labels.") and isinstance(val, (dict, list)):
+                    val = "__JSON__:" + json.dumps(val)
+                flat_ecs_record[self_target] = val
+                # Extract sub-fields from the original dict value
+                if isinstance(v, dict) and "_extract" in mapped:
+                    for sub_key, ecs_target in mapped["_extract"].items():
+                        if sub_key in v:
+                            flat_ecs_record[ecs_target] = v[sub_key]
+                continue
+
+            # One-to-many list mapping
+            if isinstance(mapped, list):
+                mapped_keys = mapped
+            else:
+                mapped_keys = [mapped]
+
+            for mapped_key in mapped_keys:
+                # ECS labels are strictly string-to-string.
+                val = v
+                if mapped_key.startswith("labels.") and isinstance(val, (dict, list)):
+                    val = "__JSON__:" + json.dumps(val)
+                flat_ecs_record[mapped_key] = val
 
         # 2. Unflatten and resolve collisions safely
         safe_record = _safe_unflatten(flat_ecs_record)
