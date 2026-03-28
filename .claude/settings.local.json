@@ -9,7 +9,14 @@
       "Bash(find /Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/backend/api -type f -name *.py)",
       "Bash(find /Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/backend -name README* -type f)",
       "Bash(npx tsc:*)",
-      "Bash(npx vite:*)"
+      "Bash(npx vite:*)",
+      "Bash(grep -r \"batch\" /Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/backend/services/*.py)",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''backend/services/agent_classifier.py''\\).read\\(\\)\\); print\\(''agent_classifier.py OK''\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''backend/services/threat_classifier.py''\\).read\\(\\)\\); print\\(''threat_classifier.py OK''\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''backend/api/classify.py''\\).read\\(\\)\\); print\\(''classify.py OK''\\)\")",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\(''backend/services/agent_classifier.py''\\).read\\(\\)\\); print\\(''agent_classifier.py OK''\\)\")",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\(''backend/services/threat_classifier.py''\\).read\\(\\)\\); print\\(''threat_classifier.py OK''\\)\")",
+      "Bash(python3 -c \"import ast; ast.parse\\(open\\(''backend/api/classify.py''\\).read\\(\\)\\); print\\(''classify.py OK''\\)\")"
     ]
   }
 }
