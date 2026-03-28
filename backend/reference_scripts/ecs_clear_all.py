@@ -10,7 +10,6 @@ What this script clears:
 3) Elasticsearch cluster/anomaly index (dropped)
 4) Elasticsearch classification index (dropped)
 5) Optional Elasticsearch anomaly index (dropped if present)
-6) SQLite cluster_mappings rows in backend/data/attack.db
 
 Usage
 -----
@@ -33,9 +32,7 @@ Environment variables
 
 import argparse
 import os
-import sqlite3
 import sys
-from pathlib import Path
 
 from elasticsearch import Elasticsearch
 
@@ -46,10 +43,6 @@ ES_FEATURE_INDEX = os.environ.get("ES_FEATURE_INDEX", "ecs-features")
 ES_CLUSTER_INDEX = os.environ.get("ES_CLUSTER_INDEX", "ecs-clusters")
 ES_CLASSIFY_INDEX = os.environ.get("ES_CLASSIFY_INDEX", "ecs-classifications")
 ES_ANOMALY_INDEX = os.environ.get("ES_ANOMALY_INDEX", "ecs-anomalies")
-
-DEFAULT_ATTACK_DB_PATH = (
-    Path(__file__).resolve().parent.parent / "data" / "attack.db"
-)
 
 
 def get_es_client() -> Elasticsearch:
@@ -91,34 +84,6 @@ def drop_index_if_exists(es: Elasticsearch, index: str) -> tuple[bool, int | Non
     return True, count
 
 
-def clear_sqlite_cluster_mappings(db_path: Path) -> tuple[bool, int, str]:
-    """
-    Clear cluster_mappings rows from attack.db.
-
-    Returns:
-        (success, deleted_rows, message)
-    """
-    if not db_path.exists():
-        return True, 0, f"DB not found at '{db_path}' (nothing to clear)."
-
-    conn = sqlite3.connect(str(db_path), check_same_thread=False)
-    try:
-        table_exists = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='cluster_mappings'"
-        ).fetchone()
-        if table_exists is None:
-            return True, 0, "Table 'cluster_mappings' does not exist (nothing to clear)."
-
-        cur = conn.execute("DELETE FROM cluster_mappings")
-        conn.commit()
-        deleted = cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0
-        return True, deleted, f"Deleted {deleted} row(s) from cluster_mappings."
-    except Exception as exc:
-        return False, 0, f"SQLite clear failed: {type(exc).__name__}: {exc}"
-    finally:
-        conn.close()
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Clear ECS logs, extracted features, anomalies/clusters, and classifications."
@@ -157,11 +122,6 @@ def main() -> None:
         help="Skip dropping the optional anomaly index.",
     )
     parser.add_argument(
-        "--db-path",
-        default=str(DEFAULT_ATTACK_DB_PATH),
-        help=f"Path to attack.db (default: {DEFAULT_ATTACK_DB_PATH})",
-    )
-    parser.add_argument(
         "--yes",
         action="store_true",
         help="Skip confirmation prompt.",
@@ -184,7 +144,6 @@ def main() -> None:
     print("  This will DELETE the following Elasticsearch indices if present:")
     for label, idx in targets:
         print(f"    - {label:22s} -> {idx}")
-    print(f"  This will also clear SQLite mappings in: {args.db_path}")
 
     if not args.yes:
         answer = input("\n  Type 'yes' to confirm: ").strip().lower()
@@ -234,20 +193,11 @@ def main() -> None:
                 errors.append(err)
                 print(f"  - {label:22s}: error ({err})")
 
-    print("\n  Clearing SQLite classification mappings...")
-    sqlite_ok, rows_deleted, sqlite_msg = clear_sqlite_cluster_mappings(
-        Path(args.db_path)
-    )
-    print(f"  - {sqlite_msg}")
-    if not sqlite_ok:
-        errors.append(sqlite_msg)
-
     print("\n" + "-" * 64)
     print("  Clear summary")
     print("-" * 64)
     print(f"  Indices dropped          : {deleted_count}")
     print(f"  Indices not present      : {missing_count}")
-    print(f"  SQLite rows deleted      : {rows_deleted}")
     print(f"  Errors                   : {len(errors)}")
 
     if errors:
