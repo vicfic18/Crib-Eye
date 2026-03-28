@@ -10,6 +10,7 @@ import csv
 import re
 import hashlib
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from typing import TypedDict, Any
 
 import litellm
@@ -223,6 +224,15 @@ _ECS_ALLOWED_EVENT_TYPE_VALUES = {
 }
 
 
+_TIMESTAMP_PARSE_FORMATS = (
+    "%Y-%m-%dT%H:%M:%SZ",
+    "%Y-%m-%d %H:%M:%SZ",
+    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d",
+)
+
+
 def _sanitize_custom_path_part(value: str) -> str:
     cleaned = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
     return cleaned or "payload"
@@ -306,6 +316,141 @@ def _pick_best_timestamp_key(sample_record: dict[str, Any]) -> str | None:
             best_score = score
 
     return best_key
+
+
+def _iter_mapping_targets(mapped: Any) -> list[str]:
+    if isinstance(mapped, dict) and "_self" in mapped:
+        targets = [mapped["_self"]]
+        extract_map = mapped.get("_extract", {})
+        if isinstance(extract_map, dict):
+            targets.extend(v for v in extract_map.values() if isinstance(v, str))
+        return targets
+
+    if isinstance(mapped, list):
+        return [v for v in mapped if isinstance(v, str)]
+
+    if isinstance(mapped, str):
+        return [mapped]
+
+    return []
+
+
+def _parse_timestamp_value(value: Any) -> datetime | None:
+    if value is None:
+        return None
+
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+    if isinstance(value, bool):
+        return None
+
+    if isinstance(value, (int, float)):
+        try:
+            epoch = float(value)
+            if epoch > 1e12:
+                epoch /= 1000.0
+            return datetime.fromtimestamp(epoch, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError):
+            return None
+
+    if not isinstance(value, str):
+        return None
+
+    text = value.strip()
+    if not text:
+        return None
+
+    normalized = text.replace("Z", "+00:00") if text.endswith("Z") else text
+    try:
+        parsed = datetime.fromisoformat(normalized)
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    except ValueError:
+        pass
+
+    for fmt in _TIMESTAMP_PARSE_FORMATS:
+        try:
+            parsed = datetime.strptime(text, fmt)
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+
+    return None
+
+
+def _normalize_timestamp_value(value: Any) -> str | None:
+    parsed = _parse_timestamp_value(value)
+    if parsed is None:
+        return None
+
+    text = parsed.astimezone(timezone.utc).isoformat()
+    if text.endswith("+00:00"):
+        return text[:-6] + "Z"
+    return text
+
+
+def _timestamp_key_priority(raw_key: str, mapped: Any) -> int:
+    lowered = raw_key.lower()
+    compact = re.sub(r"[^a-z0-9]+", "", lowered)
+    targets = {target.lower() for target in _iter_mapping_targets(mapped)}
+
+    score = 0
+
+    if raw_key == "@timestamp":
+        score += 2000
+    if "eventtime" in compact or "timestamp" in compact:
+        score += 1200
+    if "creationtime" in compact:
+        score += 1000
+    if "sent" in compact:
+        score += 900
+    if "received" in compact:
+        score += 850
+    if compact == "date" or compact.endswith("date"):
+        score += 800
+    if "time" in compact:
+        score += 700
+    if "created" in compact:
+        score += 500
+
+    if "email.sent" in targets:
+        score += 250
+    if "event.created" in targets:
+        score -= 250
+
+    if "modified" in compact:
+        score -= 250
+    if "retention" in compact or "meeting" in compact or "doc" in compact:
+        score -= 300
+
+    return score
+
+
+def _rank_timestamp_source_keys(
+    records: list[dict[str, Any]], mapping: dict[str, Any]
+) -> list[str]:
+    if not records:
+        return []
+
+    ranked: list[tuple[int, str]] = []
+    sample_keys = list(records[0].keys())
+
+    for raw_key in sample_keys:
+        parseable_count = 0
+        for record in records:
+            if _parse_timestamp_value(record.get(raw_key)) is not None:
+                parseable_count += 1
+
+        if parseable_count == 0:
+            continue
+
+        score = (parseable_count * 10_000) + _timestamp_key_priority(
+            raw_key, mapping.get(raw_key)
+        )
+        ranked.append((score, raw_key))
+
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    return [raw_key for _, raw_key in ranked]
 
 
 def _is_ecs_compatible_event_type_value(value: Any) -> bool:
@@ -435,15 +580,20 @@ def llm_schema_mapper(state: PipelineState) -> dict:
 
     for attempt in range(1, LLM_MAX_RETRIES + 1):
         try:
+            # Fix: Explicitly bypassing auth and adding a massive timeout for the 120B model
             response = litellm.completion(
                 model=OLLAMA_MODEL,
                 api_base=OLLAMA_BASE_URL,
+                api_key="none",                # Aadit: This stops the 'unauthorized' error
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user_prompt},
                 ],
                 stream=False,
                 temperature=0,
+                # Essential for 120B models on local hardware
+                timeout=600,                   
+                custom_llm_provider="ollama"   
             )
             raw_text = response.choices[0].message.content
             mapping = _normalize_mapping(
@@ -453,8 +603,11 @@ def llm_schema_mapper(state: PipelineState) -> dict:
             print(json.dumps(mapping, indent=2, sort_keys=True))
             break
         except (json.JSONDecodeError, ValueError) as exc:
+            print(f"  [llm_schema_mapper] Attempt {attempt} failed to parse JSON: {exc}")
             last_error = exc
         except Exception as exc:
+            # Catching the 'unauthorized' here specifically to debug if it persists
+            print(f"  [llm_schema_mapper] Connection/Auth Error: {exc}")
             raise RuntimeError(f"LLM call failed: {exc}") from exc
 
     if mapping is None:
@@ -511,6 +664,7 @@ def transform_to_ecs(state: PipelineState) -> dict:
 
     mapping = state["current_mapping"]
     ecs_records: list[dict] = []
+    timestamp_source_keys = _rank_timestamp_source_keys(state["parsed_records"], mapping)
 
     for record in state["parsed_records"]:
         # 1. Map to flat dotted keys
@@ -544,6 +698,20 @@ def transform_to_ecs(state: PipelineState) -> dict:
                 if mapped_key.startswith("labels.") and isinstance(val, (dict, list)):
                     val = "__JSON__:" + json.dumps(val)
                 flat_ecs_record[mapped_key] = val
+
+        timestamp_value = None
+        for raw_key in timestamp_source_keys:
+            timestamp_value = _normalize_timestamp_value(record.get(raw_key))
+            if timestamp_value is not None:
+                break
+
+        if timestamp_value is None:
+            timestamp_value = _normalize_timestamp_value(flat_ecs_record.get("@timestamp"))
+
+        if timestamp_value is None:
+            flat_ecs_record.pop("@timestamp", None)
+        else:
+            flat_ecs_record["@timestamp"] = timestamp_value
 
         # 2. Unflatten and resolve collisions safely
         safe_record = _safe_unflatten(flat_ecs_record)

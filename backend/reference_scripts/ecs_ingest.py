@@ -18,7 +18,7 @@ Usage
 Environment variables (all optional)
 -------------------------------------
     OLLAMA_BASE_URL   default: http://localhost:11434
-    OLLAMA_MODEL      default: ollama_chat/gpt-oss:20b-cloud
+    OLLAMA_MODEL      default: ollama_chat/gpt-oss:120b-cloud
     ES_HOST           default: http://localhost:9200
     ES_INDEX          default: ecs-logs
 """
@@ -39,7 +39,7 @@ from langgraph.graph import StateGraph, START, END
 # Configuration
 
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL    = os.environ.get("OLLAMA_MODEL",    "ollama_chat/gpt-oss:20b-cloud")
+OLLAMA_MODEL    = os.environ.get("OLLAMA_MODEL",    "ollama_chat/gpt-oss:120b-cloud")
 LLM_MAX_RETRIES = 3
 
 ES_HOST  = os.environ.get("ES_HOST",  "http://localhost:9200")
