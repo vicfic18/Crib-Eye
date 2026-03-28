@@ -20,10 +20,7 @@ from services.ecs_prompt import SYSTEM_PROMPT, build_mapping_user_prompt
 
 # Configuration
 
-OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "ollama_chat/gpt-oss:120b-cloud")
-# OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "ollama_chat/qwen2.5-coder:14b") # worse performing
-LLM_MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "3"))
+from llm_config import LLM_MODEL, LLM_MAX_RETRIES
 
 ES_HOST = os.environ.get("ES_HOST", "http://localhost:9200")
 ES_INDEX = os.environ.get("ES_INDEX", "ecs-logs")
@@ -580,11 +577,9 @@ def llm_schema_mapper(state: PipelineState) -> dict:
 
     for attempt in range(1, LLM_MAX_RETRIES + 1):
         try:
-            # Fix: Explicitly bypassing auth and adding a massive timeout for the 120B model
+            litellm._turn_on_debug()
             response = litellm.completion(
-                model=OLLAMA_MODEL,
-                api_base=OLLAMA_BASE_URL,
-                api_key="none",                # Aadit: This stops the 'unauthorized' error
+                model=LLM_MODEL,
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user_prompt},
@@ -592,8 +587,7 @@ def llm_schema_mapper(state: PipelineState) -> dict:
                 stream=False,
                 temperature=0,
                 # Essential for 120B models on local hardware
-                timeout=600,                   
-                custom_llm_provider="ollama"   
+                timeout=600
             )
             raw_text = response.choices[0].message.content
             mapping = _normalize_mapping(
