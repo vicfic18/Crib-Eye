@@ -13,6 +13,7 @@ classification results in both SQLite and Elasticsearch.
 """
 
 import json
+import math
 import os
 import re
 from datetime import datetime, timezone
@@ -186,7 +187,7 @@ def fetch_cluster_events(
         if "::" not in eid:
             continue
         field, value = eid.split("::", 1)
-        should_clauses.append({"term": {field: value}})
+        should_clauses.append({"match_phrase": {field: value}})
 
     if not should_clauses:
         return []
@@ -265,12 +266,14 @@ def score_all_candidates(
     # ── Step 2: Apply generic priors ─────────────────────────────────────
 
     cluster_tactics = cluster.get("detected_tactics", []) if cluster else []
-    # Singletons default to perfect scores (1.0) which they haven't earned.
-    # Only apply context bonus for multi-anomaly clusters.
+    # Context bonus requires real evidence:
+    # - Kill-chain bonus only applies when tactics have been detected (not all "unknown")
+    # - Temporal bonus only applies for multi-anomaly clusters with real temporal scores
     anomaly_ids = cluster.get("anomaly_ids", []) if cluster else []
     is_singleton = len(anomaly_ids) <= 1
-    kill_chain = 0.0 if is_singleton else (cluster.get("coherence_score", 0.0) if cluster else 0.0)
-    temporal = 0.0 if is_singleton else (cluster.get("temporal_score", 0.0) if cluster else 0.0)
+    has_real_tactics = bool(cluster_tactics)
+    kill_chain = (cluster.get("coherence_score", 0.0) if cluster else 0.0) if (not is_singleton and has_real_tactics) else 0.0
+    temporal = (cluster.get("temporal_score", 0.0) if cluster else 0.0) if not is_singleton else 0.0
 
     results = []
     for tech in candidates:
@@ -345,13 +348,13 @@ def score_all_candidates(
                     continue
             filtered.append(r)
 
-    # Normalize scores relative to the top candidate so the ranking is visible
+    # Compute meaningful absolute confidence using logistic scaling.
+    # raw_score is the sum of IDF weights + bonuses (unbounded).
+    # Map it to [0, 1] with a logistic curve centered at 0.35 so that:
+    #   raw ~0.10 → ~10% confidence,  raw ~0.35 → ~50%,  raw ~0.70 → ~90%
     top = filtered[:MAX_RESULTS]
-    if top:
-        max_raw = top[0]["raw_score"]
-        if max_raw > 0:
-            for r in top:
-                r["score"] = round(r["raw_score"] / max_raw, 4)
+    for r in top:
+        r["score"] = round(1.0 / (1.0 + math.exp(-8.0 * (r["raw_score"] - 0.35))), 4)
 
     return top
 

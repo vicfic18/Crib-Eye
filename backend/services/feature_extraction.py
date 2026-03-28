@@ -58,12 +58,31 @@ def fetch_ecs_logs(
     -------
     List of raw _source dicts from Elasticsearch.
     """
-    now = datetime.now(timezone.utc)
+    # When no time range is provided, discover the actual data bounds from ES
+    if time_from is None and time_to is None:
+        try:
+            agg_resp = es.search(
+                index=index,
+                size=0,
+                aggs={
+                    "min_ts": {"min": {"field": "@timestamp"}},
+                    "max_ts": {"max": {"field": "@timestamp"}},
+                },
+            )
+            min_val = agg_resp["aggregations"]["min_ts"].get("value_as_string")
+            max_val = agg_resp["aggregations"]["max_ts"].get("value_as_string")
+            if min_val and max_val:
+                time_from = min_val
+                time_to = max_val
+        except Exception:
+            pass
 
-    if time_from is None:
-        time_from = (now - timedelta(hours=1)).isoformat()
-    if time_to is None:
-        time_to = now.isoformat()
+    if time_from is None or time_to is None:
+        now = datetime.now(timezone.utc)
+        if time_from is None:
+            time_from = (now - timedelta(hours=1)).isoformat()
+        if time_to is None:
+            time_to = now.isoformat()
 
     query = {
         "bool": {
@@ -445,6 +464,9 @@ def store_features(
         print(f"  [feature_extraction] {len(failed)} insertion failures (sample):")
         for err in (failed if isinstance(failed, list) else [])[:2]:
             print(f"    {err}")
+
+    # Make features immediately searchable for anomaly detection
+    es.indices.refresh(index=target_index)
 
     print(
         f"  [feature_extraction] Stored {success} feature vectors in '{target_index}'"

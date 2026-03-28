@@ -3,7 +3,17 @@
     "allow": [
       "WebFetch(domain:www.prompt-kit.com)",
       "Bash(npx tsc:*)",
-      "Bash(npx vite:*)"
+      "Bash(npx vite:*)",
+      "Read(//Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/**)",
+      "Bash(python3 -c \":*)",
+      "Bash(python -m services.correlation)",
+      "Bash(python3 -m services.correlation)",
+      "Bash(uv run:*)",
+      "Bash(python3:*)",
+      "Bash(curl -s http://localhost:9200/ecs-logs/_count)",
+      "Bash(curl -s http://localhost:9200/ecs-features/_count)",
+      "Bash(curl -s http://localhost:9200/ecs-clusters/_count)",
+      "Bash(curl:*)"
     ]
   }
 }
