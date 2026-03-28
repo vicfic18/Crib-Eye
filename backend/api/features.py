@@ -12,6 +12,7 @@ from services.feature_extraction import (
     get_es_client,
     ES_FEATURE_INDEX,
 )
+from services.anomaly_detection import run_anomaly_detection
 
 router = APIRouter()
 
@@ -85,6 +86,38 @@ async def get_latest_features(size: int = 20):
         "returned": len(features),
         "features": features,
     }
+
+
+class DetectRequest(BaseModel):
+    contamination: float = 0.1
+
+
+@router.post("/detect")
+async def detect_anomalies(req: DetectRequest | None = None):
+    """
+    Train an Isolation Forest on stored feature vectors and return anomalous entities.
+
+    Body (optional JSON):
+      - contamination: expected fraction of anomalies, 0–0.5 (default: 0.1)
+
+    Requires feature vectors to exist — run /features/extract first.
+    """
+    contamination = req.contamination if req else 0.1
+
+    if not (0.0 < contamination < 0.5):
+        raise HTTPException(
+            status_code=422,
+            detail="contamination must be between 0 and 0.5 (exclusive)",
+        )
+
+    try:
+        result = run_anomaly_detection(contamination=contamination)
+    except ConnectionError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Anomaly detection failed: {e}")
+
+    return result
 
 
 @router.delete("/clear")

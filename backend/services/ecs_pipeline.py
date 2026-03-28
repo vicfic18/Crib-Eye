@@ -435,15 +435,20 @@ def llm_schema_mapper(state: PipelineState) -> dict:
 
     for attempt in range(1, LLM_MAX_RETRIES + 1):
         try:
+            # Fix: Explicitly bypassing auth and adding a massive timeout for the 120B model
             response = litellm.completion(
                 model=OLLAMA_MODEL,
                 api_base=OLLAMA_BASE_URL,
+                api_key="none",                # Aadit: This stops the 'unauthorized' error
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user_prompt},
                 ],
                 stream=False,
                 temperature=0,
+                # Essential for 120B models on local hardware
+                timeout=600,                   
+                custom_llm_provider="ollama"   
             )
             raw_text = response.choices[0].message.content
             mapping = _normalize_mapping(
@@ -453,8 +458,11 @@ def llm_schema_mapper(state: PipelineState) -> dict:
             print(json.dumps(mapping, indent=2, sort_keys=True))
             break
         except (json.JSONDecodeError, ValueError) as exc:
+            print(f"  [llm_schema_mapper] Attempt {attempt} failed to parse JSON: {exc}")
             last_error = exc
         except Exception as exc:
+            # Catching the 'unauthorized' here specifically to debug if it persists
+            print(f"  [llm_schema_mapper] Connection/Auth Error: {exc}")
             raise RuntimeError(f"LLM call failed: {exc}") from exc
 
     if mapping is None:

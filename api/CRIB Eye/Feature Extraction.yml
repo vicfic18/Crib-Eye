@@ -8,7 +8,7 @@ http:
   url: http://localhost:8000/features/extract
   body:
     type: json
-    data: '{"time_from": "2021-03-02T21:00:00Z", "time_to": "2021-03-02T22:00:00Z"}'
+    data: ""
   auth: inherit
 
 settings:
