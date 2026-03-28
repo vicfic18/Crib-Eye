@@ -214,13 +214,15 @@ def generate_signature(state: PipelineState) -> dict:
 
 # Node 3: llm_schema_mapper
 
+# This is just in this script file, not in the pipeline service file
 _SYSTEM_PROMPT = (
     "You are an expert security data engineer. "
     "Your task is to map raw log fields to the Elastic Common Schema (ECS). "
     "You will receive a sample JSON object representing a log record. "
     "You must output a valid JSON dictionary where the keys are the original "
-    "field names from the sample, and the values are the closest matching "
-    "standard ECS field names (e.g., 'source.ip', 'event.action', 'user.name'). "
+    "field names from the sample, and the values are either the closest matching "
+    "standard ECS field name or a list of field names for 1-to-many mappings "
+    "(e.g., 'source.ip', ['source.address', 'client.address']). "
     "If a field does not have a logical ECS equivalent, map it to "
     "'labels.[original_key_name]'. "
     "Output ONLY the JSON mapping dictionary. "
@@ -291,10 +293,14 @@ def transform_to_ecs(state: PipelineState) -> dict:
     ecs_records: list[dict] = []
 
     for record in state["parsed_records"]:
-        ecs_record = {
-            mapping.get(k, f"labels.{k}"): v
-            for k, v in record.items()
-        }
+        ecs_record = {}
+        for k, v in record.items():
+            ecs_targets = mapping.get(k, f"labels.{k}")
+            if isinstance(ecs_targets, list):
+                for ecs_key in ecs_targets:
+                    ecs_record[ecs_key] = v
+            else:
+                ecs_record[ecs_targets] = v
         ecs_records.append(ecs_record)
 
     print(f"  [transform_to_ecs] Transformed {len(ecs_records)} records.")

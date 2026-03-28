@@ -8,22 +8,14 @@ uv sync
 ```
 
 ## Elastic Search Installation
-### MAke a directory for data storage
-```bash
-mkdir -p ~/elasticsearch-data
-```
+
+no need to make a directory for data storage. Docker will take care of it.
+
 ### Spin up the docker image
-I assume u have docker installed and setup in your computer.
+I assume u have docker and docker compose installed and setup in your computer.
 Just run: 
 ```bash
-docker run -d \
-  --name elasticsearch \
-  -p 9200:9200 \
-  -e "discovery.type=single-node" \
-  -e "xpack.security.enabled=false" \
-  -e ES_JAVA_OPTS="-Xms1g -Xmx1g" \
-  -v ~/elasticsearch-data:/usr/share/elasticsearch/data \
-  docker.elastic.co/elasticsearch/elasticsearch:8.19.12
+docker compose up -d
 ```
 
 ### Test if it is working
@@ -40,11 +32,11 @@ curl "localhost:9200/logs/_search?pretty"
 #### Testing Persistence
 You can stop the server
 ```bash
-docker stop elasticsearch
+docker compose down
 ```
 Start it again
 ```bash
-docker start elasticsearch
+docker compose up -d
 ```
 And now try to read again:
 ```bash
