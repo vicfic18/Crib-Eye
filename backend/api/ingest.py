@@ -9,6 +9,7 @@ from fastapi import APIRouter, UploadFile, File, Request, HTTPException
 from fastapi.responses import StreamingResponse
 
 from services import ecs_pipeline
+from services.graph_service import trigger_graph_update
 
 router = APIRouter()
 
@@ -161,6 +162,9 @@ async def ingest_file(
 
             yield f"data: {json.dumps({'step': 'es_insert', 'status': 'done', 'inserted': success, 'failed': failures, 'elapsed_ms': int(step_times['es_insert'] * 1000)})}\n\n"
             await asyncio.sleep(0)
+            
+            # Fire and forget graph rebuild thread
+            trigger_graph_update()
 
             yield f"data: {json.dumps({'status': 'complete', 'result': {'records_processed': len(ecs_records), 'inserted': success, 'failed': failures, 'elapsed_ms': int(total_elapsed * 1000)}})}\n\n"
 
