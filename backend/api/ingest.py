@@ -96,14 +96,14 @@ async def ingest_file(
                     user_prompt = ecs_pipeline.build_mapping_user_prompt(first_record)
 
                     response = litellm.completion(
-                        model=ecs_pipeline.OLLAMA_MODEL,
-                        api_base=ecs_pipeline.OLLAMA_BASE_URL,
+                        model=ecs_pipeline.LLM_MODEL,
                         messages=[
                             {"role": "system", "content": ecs_pipeline.SYSTEM_PROMPT},
                             {"role": "user", "content": user_prompt},
                         ],
                         stream=False,
                         temperature=0,
+                        timeout=600
                     )
                     raw_text = response.choices[0].message.content
                     current_mapping = ecs_pipeline._normalize_mapping(
