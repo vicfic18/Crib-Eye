@@ -236,7 +236,7 @@ def generate_graph_html(G: nx.DiGraph, entity_filter: Optional[str] = None) -> s
     if entity_filter and entity_filter in G:
         G = nx.ego_graph(G, entity_filter, radius=2)
 
-    net = Network(height="750px", width="100%", bgcolor="#ffffff", font_color="black", directed=True)
+    net = Network(height="750px", width="100%", bgcolor="#ffffff", font_color="black", directed=True, cdn_resources='in_line')
     
     # Configure physics for better layout of large graphs
     net.force_atlas_2based()
