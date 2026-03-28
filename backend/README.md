@@ -50,7 +50,7 @@ I assume ollama is installed in your system.
 > This model would run in ollama cloud, so ur computing resources wouldnt be a cosntraint. But you will be asked to signup to ollama.
 Pull up the cloud image of Gpt OSS 20B model. 
 ```bash
-ollama pull gpt-oss:20b-cloud
+ollama pull gpt-oss:120b-cloud
 ```
 
 Make sure ollama service is running:
@@ -60,7 +60,7 @@ ollama serve
 
 Now try running the chat:
 ```bash
-ollama run gpt-oss:20b-cloud
+ollama run gpt-oss:120b-cloud
 ```
 If it works, it works !
 You can exit the chat by running the bye command
@@ -82,7 +82,7 @@ uv run uvicorn main:app --host 0.0.0.0 --port 8000
 The pipeline is built on two libraries:
 
 - **LangGraph** — orchestrates the processing steps as a directed graph of nodes, with conditional branching based on runtime state.
-- **LiteLLM** — provides a unified interface for calling the Ollama-hosted `gpt-oss:20b-cloud` model.
+- **LiteLLM** — provides a unified interface for calling the Ollama-hosted `gpt-oss:120b-cloud` model.
 
 A key design goal is that the LLM is called **at most once per unique schema shape**. If you process ten files that all have the same field names, the LLM runs once and the result is reused for the remaining nine. This is the "schema-once" property.
 
@@ -147,7 +147,7 @@ The node takes the first record from `parsed_records` and serialises it as a JSO
 - A system prompt that instructs the model to act as a security data engineer and output only a JSON dictionary mapping original keys to ECS keys. If a field has no sensible ECS equivalent, it should be mapped to `labels.<original_key_name>`.
 - A user message containing the serialised sample record.
 
-The LLM call uses `temperature=0` for deterministic output and `stream=False` to avoid a known streaming parse issue with `gpt-oss:20b`.
+The LLM call uses `temperature=0` for deterministic output and `stream=False` to avoid a known streaming parse issue with `gpt-oss:120b`.
 
 Because the model may occasionally return its answer wrapped in markdown fences or accompanied by explanatory text, the response is parsed defensively. The parser strips any markdown fences, then locates the first `{` and last `}` in the response and attempts to parse only that substring as JSON. This makes the extraction robust to minor formatting variations in the model output.
 
@@ -178,7 +178,7 @@ The script reads two optional environment variables at startup:
 | Variable | Default | Description |
 |---|---|---|
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Base URL of the Ollama server |
-| `OLLAMA_MODEL` | `ollama_chat/gpt-oss:20b-cloud` | LiteLLM model string for the Ollama chat endpoint |
+| `OLLAMA_MODEL` | `ollama_chat/gpt-oss:120b-cloud` | LiteLLM model string for the Ollama chat endpoint |
 
 You can override these if Ollama is running on a different host or port, or if you want to swap to a different model without editing the source.
 
