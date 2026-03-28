@@ -60,6 +60,29 @@ def _row_to_technique(row: sqlite3.Row) -> dict:
     }
 
 
+# ── 2b. Additional lookups for agent tools ─────────────────────────────────
+
+
+def list_techniques_by_tactic(tactic: str) -> list[dict]:
+    """Return all techniques belonging to a tactic (e.g. 'Collection')."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM techniques WHERE tactics LIKE ?",
+        (f"%{tactic}%",),
+    ).fetchall()
+    return [_row_to_technique(r) for r in rows]
+
+
+def get_subtechniques(parent_id: str) -> list[dict]:
+    """Return all sub-techniques for a parent technique ID (e.g. 'T1114')."""
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM techniques WHERE technique_id LIKE ? AND is_subtechnique = 1",
+        (f"{parent_id}.%",),
+    ).fetchall()
+    return [_row_to_technique(r) for r in rows]
+
+
 # ── 3. Keyword-IDF scoring ──────────────────────────────────────────────────
 
 

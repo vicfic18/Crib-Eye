@@ -13,7 +13,14 @@
       "Bash(curl -s http://localhost:9200/ecs-logs/_count)",
       "Bash(curl -s http://localhost:9200/ecs-features/_count)",
       "Bash(curl -s http://localhost:9200/ecs-clusters/_count)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "mcp__context7__resolve-library-id",
+      "mcp__context7__query-docs",
+      "Bash(uv add:*)",
+      "Bash(ps:*)",
+      "Bash(curl -s -X POST http://localhost:8000/classify/batch -H \"Content-Type: application/json\" -d '{\"\"\"\"cluster_ids\"\"\"\": [\"\"\"\"cl_anomaly-0\"\"\"\", \"\"\"\"cl_anomaly-3\"\"\"\", \"\"\"\"cl_anomaly-6\"\"\"\", \"\"\"\"cl_anomaly-7\"\"\"\", \"\"\"\"cl_anomaly-13\"\"\"\"]}')"
     ]
   }
 }
