@@ -9,7 +9,6 @@ The output is designed to be consumed directly by PyOD for outlier detection.
 """
 
 import os
-import math
 import warnings
 from datetime import datetime, timezone, timedelta
 from typing import Any
@@ -190,6 +189,11 @@ def build_entity_timeseries(
     window_minutes : size of each aggregation window (default: 5)
     sub_interval_minutes : granularity within each window (default: 1)
     """
+    if window_minutes <= 0 or sub_interval_minutes <= 0:
+        raise ValueError("window_minutes and sub_interval_minutes must be positive")
+    if window_minutes % sub_interval_minutes != 0:
+        raise ValueError("window_minutes must be divisible by sub_interval_minutes")
+
     sub_intervals_per_window = window_minutes // sub_interval_minutes
 
     # Parse and annotate each log
@@ -229,59 +233,78 @@ def build_entity_timeseries(
 
     df = pd.DataFrame(annotated)
     df.sort_values("timestamp", inplace=True)
+    window_freq = f"{window_minutes}min"
+    sub_interval_seconds = sub_interval_minutes * 60
+    df["window_start"] = df["timestamp"].dt.floor(window_freq)
+    df["time"] = (
+        (df["timestamp"] - df["window_start"]).dt.total_seconds() // sub_interval_seconds
+    ).astype(int)
 
-    # Determine global time boundaries
-    t_min = df["timestamp"].min()
-    t_max = df["timestamp"].max()
-
-    total_span_minutes = max(
-        (t_max - t_min).total_seconds() / 60, window_minutes
+    grouped = (
+        df.groupby(["entity", "window_start", "time"], sort=True)
+        .agg(
+            event_count=("timestamp", "size"),
+            unique_actions=("event_action", "nunique"),
+            unique_source_ips=("source_ip", "nunique"),
+            unique_regions=("cloud_region", "nunique"),
+            unique_targets=("target_name", "nunique"),
+            write_ratio=("is_write", "mean"),
+        )
+        .reset_index()
     )
-    n_windows = max(1, math.ceil(total_span_minutes / window_minutes))
 
-    rows: list[dict] = []
+    occupied_windows = (
+        grouped[["entity", "window_start"]]
+        .drop_duplicates()
+        .sort_values(["entity", "window_start"])
+        .reset_index(drop=True)
+    )
+    occupied_windows["window_index"] = occupied_windows.groupby("entity").cumcount()
+    occupied_windows["id"] = (
+        occupied_windows["entity"] + "__W" + occupied_windows["window_index"].astype(str)
+    )
 
-    for entity, group in df.groupby("entity"):
-        for w_idx in range(n_windows):
-            w_start = t_min + timedelta(minutes=w_idx * window_minutes)
-            w_end = w_start + timedelta(minutes=window_minutes)
+    ts_df = occupied_windows.loc[
+        occupied_windows.index.repeat(sub_intervals_per_window)
+    ].copy()
+    ts_df["time"] = list(range(sub_intervals_per_window)) * len(occupied_windows)
+    ts_df = ts_df.merge(
+        grouped,
+        on=["entity", "window_start", "time"],
+        how="left",
+    )
 
-            window_data = group[
-                (group["timestamp"] >= w_start) & (group["timestamp"] < w_end)
-            ]
-
-            series_id = f"{entity}__W{w_idx}"
-
-            for s_idx in range(sub_intervals_per_window):
-                s_start = w_start + timedelta(minutes=s_idx * sub_interval_minutes)
-                s_end = s_start + timedelta(minutes=sub_interval_minutes)
-
-                sub_data = window_data[
-                    (window_data["timestamp"] >= s_start)
-                    & (window_data["timestamp"] < s_end)
-                ]
-
-                event_count = len(sub_data)
-                unique_actions = sub_data["event_action"].nunique() if event_count > 0 else 0
-                unique_source_ips = sub_data["source_ip"].nunique() if event_count > 0 else 0
-                unique_regions = sub_data["cloud_region"].nunique() if event_count > 0 else 0
-                unique_targets = sub_data["target_name"].nunique() if event_count > 0 else 0
-                write_ratio = sub_data["is_write"].mean() if event_count > 0 else 0.0
-
-                rows.append(
-                    {
-                        "id": series_id,
-                        "time": s_idx,
-                        "event_count": event_count,
-                        "unique_actions": unique_actions,
-                        "unique_source_ips": unique_source_ips,
-                        "unique_regions": unique_regions,
-                        "unique_targets": unique_targets,
-                        "write_ratio": write_ratio,
-                    }
-                )
-
-    ts_df = pd.DataFrame(rows)
+    fill_defaults = {
+        "event_count": 0,
+        "unique_actions": 0,
+        "unique_source_ips": 0,
+        "unique_regions": 0,
+        "unique_targets": 0,
+        "write_ratio": 0.0,
+    }
+    ts_df.fillna(fill_defaults, inplace=True)
+    ts_df = ts_df.astype(
+        {
+            "event_count": int,
+            "unique_actions": int,
+            "unique_source_ips": int,
+            "unique_regions": int,
+            "unique_targets": int,
+            "time": int,
+        }
+    )
+    ts_df = ts_df[
+        [
+            "id",
+            "time",
+            "event_count",
+            "unique_actions",
+            "unique_source_ips",
+            "unique_regions",
+            "unique_targets",
+            "write_ratio",
+        ]
+    ]
     print(
         f"  [feature_extraction] Built time-series DataFrame: "
         f"{len(ts_df)} rows, {ts_df['id'].nunique()} entity-windows"
