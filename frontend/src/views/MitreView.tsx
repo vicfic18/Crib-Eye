@@ -16,11 +16,18 @@ interface MitreViewProps {
 /* ─────────────────────────────────────────
    Kill Chain Stage structure
 ───────────────────────────────────────── */
+interface ClusterInStage {
+  cluster_id: string
+  anomaly_count: number
+  confidence: number
+  techniques: { id: string; name: string; confidence: number }[]
+  entities: string[]
+}
+
 interface KillChainStage {
   id: string
   tactic: string
-  techniques: { id: string; name: string; confidence: number }[]
-  entities: string[]
+  clusters: ClusterInStage[]
   active: boolean
 }
 
@@ -69,58 +76,70 @@ function buildKillChain(
   classifyResult: ClassifyResult | null,
   clusters: ClusterDoc[],
 ): KillChainStage[] {
-  // Collect all techniques grouped by tactic
-  const tacticMap = new Map<string, { techniques: { id: string; name: string; confidence: number }[]; entities: Set<string> }>()
+  // Group clusters by tactic (a cluster can appear in multiple tactics)
+  const tacticMap = new Map<string, Map<string, ClusterInStage>>()
 
   if (classifyResult) {
     for (const cr of classifyResult.results) {
       if (!cr.success) continue
 
-      // Find associated cluster entities
       const cluster = clusters.find((c) => c.cluster_id === cr.cluster_id)
       const clusterEntities = cluster?.entity_ids ?? []
+      const anomalyCount = cluster?.anomaly_ids?.length ?? 0
 
-      // Primary technique
+      // Collect all techniques for this result, grouped by tactic
+      const techsByTactic = new Map<string, { id: string; name: string; confidence: number }[]>()
+
       if (cr.primary_technique) {
         const tactic = normalizeTactic(cr.primary_technique.tactic)
-        if (!tacticMap.has(tactic)) {
-          tacticMap.set(tactic, { techniques: [], entities: new Set() })
-        }
-        const entry = tacticMap.get(tactic)!
-        entry.techniques.push({
+        if (!techsByTactic.has(tactic)) techsByTactic.set(tactic, [])
+        techsByTactic.get(tactic)!.push({
           id: cr.primary_technique.technique_id,
           name: cr.primary_technique.name,
           confidence: cr.primary_technique.confidence,
         })
-        clusterEntities.forEach((e) => entry.entities.add(e))
       }
 
-      // Secondary techniques
       for (const st of cr.secondary_techniques ?? []) {
         const tactic = normalizeTactic(st.tactic)
-        if (!tacticMap.has(tactic)) {
-          tacticMap.set(tactic, { techniques: [], entities: new Set() })
-        }
-        const entry = tacticMap.get(tactic)!
-        entry.techniques.push({
+        if (!techsByTactic.has(tactic)) techsByTactic.set(tactic, [])
+        techsByTactic.get(tactic)!.push({
           id: st.technique_id,
           name: st.name,
           confidence: st.confidence,
         })
-        clusterEntities.forEach((e) => entry.entities.add(e))
+      }
+
+      // Place this cluster into each tactic it touches
+      for (const [tactic, techs] of techsByTactic) {
+        if (!tacticMap.has(tactic)) tacticMap.set(tactic, new Map())
+        const clusterMap = tacticMap.get(tactic)!
+
+        if (clusterMap.has(cr.cluster_id)) {
+          // Merge techniques into existing entry
+          const existing = clusterMap.get(cr.cluster_id)!
+          existing.techniques.push(...techs)
+        } else {
+          const maxConf = Math.max(...techs.map((t) => t.confidence), 0)
+          clusterMap.set(cr.cluster_id, {
+            cluster_id: cr.cluster_id,
+            anomaly_count: anomalyCount,
+            confidence: maxConf,
+            techniques: techs,
+            entities: clusterEntities,
+          })
+        }
       }
     }
   }
 
-  // Build the kill chain
   return TACTIC_ORDER.map((t) => {
-    const data = tacticMap.get(t.tactic)
+    const clusterMap = tacticMap.get(t.tactic)
     return {
       id: t.id,
       tactic: t.tactic,
-      techniques: data?.techniques ?? [],
-      entities: data ? Array.from(data.entities) : [],
-      active: !!data,
+      clusters: clusterMap ? Array.from(clusterMap.values()) : [],
+      active: !!clusterMap && clusterMap.size > 0,
     }
   })
 }
@@ -154,21 +173,23 @@ function StageNode({ stage, index, isRevisiting }: { stage: KillChainStage; inde
         </span>
       </div>
 
-      {stage.active && stage.techniques.length > 0 && (
+      {stage.active && stage.clusters.length > 0 && (
         <>
-          {stage.techniques.map((tech) => (
+          {stage.clusters.map((cl) => (
             <motion.div
-              key={tech.id}
+              key={cl.cluster_id}
               className="mitre-technique-pill"
               initial={isRevisiting ? false : { opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: isRevisiting ? 0 : index * 0.06 + 0.3 }}
             >
-              <span className="mitre-technique-id">{tech.id}</span>
-              <span className="mitre-technique-name">{tech.name}</span>
-              {tech.confidence > 0 && (
+              <span className="mitre-technique-id" title={cl.cluster_id}>{cl.cluster_id}</span>
+              <span className="mitre-technique-name">
+                {cl.anomaly_count} anomal{cl.anomaly_count === 1 ? 'y' : 'ies'} · {cl.techniques.length} technique{cl.techniques.length !== 1 ? 's' : ''}
+              </span>
+              {cl.confidence > 0 && (
                 <span style={{ fontSize: 9, color: 'var(--muted)', marginLeft: 4 }}>
-                  {(tech.confidence * 100).toFixed(0)}%
+                  {(cl.confidence * 100).toFixed(0)}%
                 </span>
               )}
             </motion.div>
@@ -176,9 +197,9 @@ function StageNode({ stage, index, isRevisiting }: { stage: KillChainStage; inde
         </>
       )}
 
-      {stage.active && stage.entities.length > 0 && (
+      {stage.active && (
         <div className="mitre-entities">
-          {stage.entities.map((e) => (
+          {Array.from(new Set(stage.clusters.flatMap((cl) => cl.entities))).map((e) => (
             <span key={e} className="mitre-entity-tag">{e}</span>
           ))}
         </div>
@@ -211,7 +232,7 @@ export default function MitreView({
   )
 
   const activeStages = killChain.filter((s) => s.active)
-  const totalTechniques = activeStages.reduce((sum, s) => sum + s.techniques.length, 0)
+  const totalClusters = new Set(killChain.flatMap((s) => s.clusters.map((c) => c.cluster_id))).size
 
   return (
     <div className="mitre-view">
@@ -234,7 +255,7 @@ export default function MitreView({
           ) : (
             <>
               <span className="mitre-badge mitre-badge-red">
-                {totalTechniques} Technique{totalTechniques !== 1 ? 's' : ''} Detected
+                {totalClusters} Cluster{totalClusters !== 1 ? 's' : ''} Detected
               </span>
               {clusters.length > 0 && (
                 <span className="mitre-badge mitre-badge-amber">

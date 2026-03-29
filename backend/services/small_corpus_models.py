@@ -38,7 +38,6 @@ class CaseDraft(BaseModel):
     narrative: str
     key_findings: list[str]
     incident_label: str
-    candidate_techniques: list[dict[str, Any]]
     affected_entities: list[str]
     iocs: list[dict[str, Any]]
     confidence: float
@@ -52,4 +51,4 @@ class HybridAnalysisResult(BaseModel):
     used_llm_fallback: bool
     cases: list[CandidateCase]
     classifications: list[dict[str, Any]]
-    playbook: dict[str, Any]
+    playbook: dict[str, Any] = Field(default_factory=dict)
