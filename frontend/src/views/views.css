@@ -77,8 +77,15 @@
    Animations
    ═══════════════════════════════════════ */
 @keyframes blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.3;
+  }
 }
 
 /* ═══════════════════════════════════════
@@ -1558,8 +1565,13 @@
 
 /* ── Spin animation ── */
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ═══════════════════════════════════════
@@ -1588,6 +1600,9 @@
   border-bottom: 1px solid var(--line-soft);
   flex-shrink: 0;
   gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
 }
 
 .pb-toolbar-left,
@@ -1919,20 +1934,31 @@
    Print styles — only the white document
    ═══════════════════════════════════════ */
 @media print {
+
   /* Hide everything that isn't the document */
   .no-print,
   .topbar,
   .stepper,
   .pb-toolbar,
-  .pb-outer > *:not(.pb-document) {
+  .pb-outer>*:not(.pb-document) {
     display: none !important;
   }
 
   /* Reset page chrome */
-  html, body, #root {
+  html,
+  body,
+  #root,
+  .dash,
+  .console-view,
+  .animated-view-area,
+  .animated-view-motion {
     background: #ffffff !important;
     height: auto !important;
+    min-height: auto !important;
     overflow: visible !important;
+    display: block !important;
+    position: static !important;
+    transform: none !important;
   }
 
   /* The outer scroll container */
@@ -1949,6 +1975,8 @@
     max-width: 100% !important;
     box-shadow: none !important;
     margin: 0 !important;
+    display: block !important;
+    transform: none !important;
   }
 
   /* Avoid page breaks inside steps */

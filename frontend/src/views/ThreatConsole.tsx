@@ -557,6 +557,7 @@ export default function ThreatConsole() {
 
       {/* ── Animated View Area ── */}
       <div
+        className="animated-view-area"
         style={{
           flex: 1,
           overflow: 'hidden',
@@ -567,6 +568,7 @@ export default function ThreatConsole() {
       >
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
+            className="animated-view-motion"
             key={currentStep}
             custom={direction}
             variants={pageVariants}
