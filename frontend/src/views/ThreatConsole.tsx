@@ -6,15 +6,24 @@ import NormalizationView from './NormalizationView'
 import AnomalyView from './AnomalyView'
 import MitreView from './MitreView'
 import PlaybookView from './PlaybookView'
+import ObservationView from './ObservationView'
 import './views.css'
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL?.trim() || 'http://localhost:8000'
 
-const STEPS = [
+const STEPS_STATISTICAL = [
   { id: 0, label: 'Home' },
   { id: 1, label: 'Normalization' },
   { id: 2, label: 'Anomaly Detection' },
+  { id: 3, label: 'MITRE ATT&CK' },
+  { id: 4, label: 'Playbook' },
+]
+
+const STEPS_SMALL_CORPUS = [
+  { id: 0, label: 'Home' },
+  { id: 1, label: 'Normalization' },
+  { id: 2, label: 'Observation Analysis' },
   { id: 3, label: 'MITRE ATT&CK' },
   { id: 4, label: 'Playbook' },
 ]
@@ -107,6 +116,43 @@ export type ClassifyResult = {
   total: number
   successful: number
   results: ClassifyOneResult[]
+}
+
+export type Observation = {
+  observation_id: string
+  type: string
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'info'
+  confidence: number
+  summary: string
+  event_ids: string[]
+  entities: string[]
+  time_from: string
+  time_to: string
+  mitre_hint: string | null
+  detector: string
+}
+
+export type CandidateCase = {
+  case_id: string
+  title_hint: string
+  observation_ids: string[]
+  event_ids: string[]
+  entity_ids: string[]
+  time_from: string
+  time_to: string
+  observations: Observation[]
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'info'
+}
+
+export type SmallCorpusResult = {
+  strategy: 'small_corpus'
+  total_records: number
+  total_observations: number
+  observation_coverage: number
+  used_llm_fallback: boolean
+  cases: CandidateCase[]
+  classifications: ClassifyOneResult[]
+  playbook: PlaybookData
 }
 
 export type PlaybookIOC = {
@@ -220,6 +266,18 @@ export default function ThreatConsole() {
   // Which pipeline phase is currently active (for showing loading states in views)
   const [activePhase, setActivePhase] = useState<string | null>(null)
 
+  // ─── Strategy state ───
+  const [analysisStrategy, setAnalysisStrategy] = useState<'statistical' | 'small_corpus' | null>(null)
+
+  // ─── Small-corpus state ───
+  const [observations, setObservations] = useState<Observation[]>([])
+  const [candidateCases, setCandidateCases] = useState<CandidateCase[]>([])
+  const [smallCorpusCoverage, setSmallCorpusCoverage] = useState<number>(0)
+  const [usedLlmFallback, setUsedLlmFallback] = useState(false)
+
+  // Select dynamic steps
+  const steps = analysisStrategy === 'small_corpus' ? STEPS_SMALL_CORPUS : STEPS_STATISTICAL
+
   // Navigate the user's view to a step
   const navigateTo = useCallback(
     (next: number) => {
@@ -286,6 +344,11 @@ export default function ThreatConsole() {
       setPlaybookData(null)
       setMaxReachedStep(0)
       setShownSteps(new Set([0]))
+      setAnalysisStrategy(null)
+      setObservations([])
+      setCandidateCases([])
+      setSmallCorpusCoverage(0)
+      setUsedLlmFallback(false)
       userBrowsingRef.current = false
 
       try {
@@ -362,6 +425,127 @@ export default function ThreatConsole() {
         }
 
         if (signal.aborted) return
+
+        // Route decision: check record count from ingest result
+        const recordCount = (finalResult as any)?.records_processed ?? 0
+        const isSmallCorpus = recordCount > 0 && recordCount < 50
+
+        if (isSmallCorpus) {
+          // ═══════════════════════════════════════════════
+          // SMALL CORPUS PATH
+          // ═══════════════════════════════════════════════
+          setAnalysisStrategy('small_corpus')
+          setActivePhase('analyze')
+          pipelineGoToStep(2)
+
+          const analyzeResp = await fetch(`${API_BASE_URL}/analyze`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+            signal,
+          })
+          
+          if (!analyzeResp.ok) throw new Error(`Analysis failed (${analyzeResp.status})`)
+          
+          // It's streamed via SSE, but for simplicity of this implementation, we read it
+          // Wait, the backend streams SSE. We need to read the SSE stream as we did with ingest!
+          const reader2 = analyzeResp.body?.getReader()
+          if (!reader2) throw new Error('No response body for analyze')
+          const decoder2 = new TextDecoder()
+          let buffer2 = ''
+          let analyzeOk = false
+          let analyzeError: string | null = null
+          let finalAnalyzeResult: SmallCorpusResult | null = null
+
+          outerLoop2:
+          while (true) {
+            const { value, done } = await reader2.read()
+            if (done) break
+            buffer2 += decoder2.decode(value, { stream: true })
+            const chunks = buffer2.split('\n\n')
+            buffer2 = chunks.pop() ?? ''
+            for (const chunk of chunks) {
+              const parsed = parseSSEChunk(chunk)
+              if (!parsed) continue
+              try {
+                if (parsed.status === 'complete') {
+                  analyzeOk = true
+                  finalAnalyzeResult = (parsed as any).result
+                  break outerLoop2
+                }
+                if (parsed.status === 'error') {
+                  analyzeError = parsed.error || 'Analyze error'
+                  break outerLoop2
+                }
+              } catch { }
+            }
+          }
+          // Handle remaining buffer
+          if (!analyzeOk && !analyzeError && buffer2.trim()) {
+            const parsed = parseSSEChunk(buffer2)
+            if (parsed) {
+              if (parsed.status === 'complete') {
+                analyzeOk = true
+                finalAnalyzeResult = (parsed as any).result
+              }
+              if (parsed.status === 'error') {
+                analyzeError = parsed.error || 'Analyze error'
+              }
+            }
+          }
+          if (analyzeError) throw new Error(analyzeError)
+          if (!analyzeOk || !finalAnalyzeResult) throw new Error('Analyze stream ended without completion')
+
+          const analyzeData = finalAnalyzeResult
+
+          const allObs = analyzeData.cases.flatMap(c => c.observations)
+          setObservations(allObs)
+          setCandidateCases(analyzeData.cases)
+          setSmallCorpusCoverage(analyzeData.observation_coverage)
+          setUsedLlmFallback(analyzeData.used_llm_fallback)
+
+          if (signal.aborted) return
+          setActivePhase('classify')
+          pipelineGoToStep(3)
+
+          const classData: ClassifyResult = {
+            total: analyzeData.classifications.length,
+            successful: analyzeData.classifications.filter((c: any) => c.success).length,
+            results: analyzeData.classifications as ClassifyOneResult[],
+          }
+          setClassifyResult(classData)
+
+          const syntheticClusters: ClusterDoc[] = analyzeData.cases.map(c => ({
+            cluster_id: c.case_id,
+            created_at: c.time_from,
+            time_from: c.time_from,
+            time_to: c.time_to,
+            entity_ids: c.entity_ids,
+            anomaly_ids: c.observation_ids,
+            anomaly_score: 0.9,
+            confidence_score: 0.9,
+            confidence_percentile: '90%',
+            coherence_score: 1.0,
+            temporal_score: 1.0,
+            entity_overlap_score: 1.0,
+            detected_tactics: [],
+            features: {},
+          }))
+          setClusters(syntheticClusters)
+
+          if (signal.aborted) return
+          setActivePhase('playbook')
+          pipelineGoToStep(4)
+          setPlaybookData(analyzeData.playbook as PlaybookData)
+
+          setActivePhase(null)
+          return
+        }
+
+        // ═══════════════════════════════════════════════
+        // STATISTICAL PATH
+        // ═══════════════════════════════════════════════
+        setAnalysisStrategy('statistical')
 
         // ── Phase 2: Feature Extraction ──
         setActivePhase('features')
@@ -490,15 +674,28 @@ export default function ThreatConsole() {
       ecsTotal={ecsTotal}
       isLoading={activePhase === 'ingest'}
     />,
-    <AnomalyView
-      key="anomaly"
-      isRevisiting={isCurrentStepRevisit}
-      featureDocs={featureDocs}
-      anomalies={anomalies}
-      clusters={clusters}
-      ecsRecords={ecsRecords}
-      isLoading={activePhase === 'features' || activePhase === 'detect'}
-    />,
+    analysisStrategy === 'small_corpus' ? (
+      <ObservationView
+        key="observation"
+        isRevisiting={isCurrentStepRevisit}
+        observations={observations}
+        candidateCases={candidateCases}
+        coverage={smallCorpusCoverage}
+        usedLlmFallback={usedLlmFallback}
+        totalRecords={(ingestResult as any)?.records_processed ?? 0}
+        isLoading={activePhase === 'analyze'}
+      />
+    ) : (
+      <AnomalyView
+        key="anomaly"
+        isRevisiting={isCurrentStepRevisit}
+        featureDocs={featureDocs}
+        anomalies={anomalies}
+        clusters={clusters}
+        ecsRecords={ecsRecords}
+        isLoading={activePhase === 'features' || activePhase === 'detect'}
+      />
+    ),
     <MitreView
       key="mitre"
       isRevisiting={isCurrentStepRevisit}
@@ -537,7 +734,7 @@ export default function ThreatConsole() {
       </nav>
 
       {/* ── Stepper ── */}
-      <Stepper steps={STEPS} currentStep={currentStep} maxReachedStep={maxReachedStep} onStepClick={handleStepClick} />
+      <Stepper steps={steps} currentStep={currentStep} maxReachedStep={maxReachedStep} onStepClick={handleStepClick} />
 
       {/* ── Pipeline Error Banner ── */}
       {pipelineError && (

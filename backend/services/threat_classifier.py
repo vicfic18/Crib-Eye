@@ -53,12 +53,21 @@ _ACTION_TOKEN_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z]|$)|\d+")
 _TEXT_TOKEN_RE = re.compile(r"[a-z0-9]{2,40}")
 
 _STOPWORDS = {
+    # ── English stopwords ──
     "the", "and", "for", "with", "from", "that", "this", "into", "over",
+    # ── Generic log/metadata noise ──
     "event", "events", "request", "response", "message", "detail", "details",
     "label", "labels", "field", "fields", "value", "values", "type", "kind",
     "data", "info", "status", "version", "original", "record", "records",
     "errorcode", "errormessage", "eventversion", "requestid", "eventtype",
     "amazonaws", "cloudtrail", "com", "json", "null", "none", "true", "false",
+    # ── OS / filesystem noise (prevents false positives on Windows path tokens) ──
+    "exe", "cmd", "dll", "sys", "bat", "msi", "msc", "cpl", "scr", "com",
+    "system32", "syswow64", "windows", "program", "files", "programdata",
+    "temp", "tmp", "appdata", "local", "roaming", "users", "public",
+    "image", "user", "log", "logs", "source", "target", "object",
+    # ── Common numeric/hex status tokens that leak through ──
+    "0xc000006a", "0xc0000064", "0xc0000072", "0xc000006d",
 }
 
 _AUTH_ACTION_HINT_TOKENS = {

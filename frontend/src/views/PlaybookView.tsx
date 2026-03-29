@@ -73,6 +73,45 @@ export default function PlaybookView({ playbookData, isLoading, onReset }: Playb
     )
   }
 
+  /* ── Error state ── */
+  if (playbookData.error || !playbookData.executiveSummary) {
+    return (
+      <div className="pb-outer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 16,
+            color: 'var(--muted)',
+            maxWidth: 500,
+            textAlign: 'center',
+          }}
+        >
+          <AlertTriangle size={28} style={{ color: '#f5b86b' }} />
+          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: '#f5b86b' }}>
+            Playbook generation encountered an issue
+          </span>
+          <span style={{ fontSize: 11, color: '#999', lineHeight: 1.6 }}>
+            {playbookData.error || 'The LLM did not return a complete playbook. Try re-running the analysis.'}
+          </span>
+          {onReset && (
+            <button
+              className="pb-toolbar-btn"
+              onClick={onReset}
+              style={{ marginTop: 8 }}
+            >
+              <RotateCcw size={13} />
+              Start New Analysis
+            </button>
+          )}
+        </motion.div>
+      </div>
+    )
+  }
+
   const report = playbookData
 
   const generatedAtFormatted = (() => {

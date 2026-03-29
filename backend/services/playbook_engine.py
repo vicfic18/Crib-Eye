@@ -265,10 +265,11 @@ def synthesize(state: PlaybookState) -> dict:
 
     mitre_summary = []
     for tech in state["mitre_context"]:
+        desc = tech.get("description", "No description available.")
         mitre_summary.append({
-            "id": tech["technique_id"],
-            "name": tech["name"],
-            "description": tech["description"][:500] + "..."
+            "id": tech.get("technique_id", "unknown"),
+            "name": tech.get("name", "Unknown Technique"),
+            "description": (desc[:500] + "...") if len(desc) > 500 else desc
         })
         
     sampled_events = state["events"][:25]
@@ -345,8 +346,8 @@ def plan_response(state: PlaybookState) -> dict:
         return state
 
     all_mitigations = []
-    for tech in state["mitre_context"]:
-        tid = tech["technique_id"]
+    for tech in (state.get("mitre_context") or []):
+        tid = tech.get("technique_id", "unknown")
         mitigations = tech.get("mitigations", [])
         detections = tech.get("detections", [])
         
@@ -459,6 +460,134 @@ def generate_playbook(cluster_ids: List[str]) -> dict:
         import traceback
         traceback.print_exc()
         return {"error": f"Graph execution failed: {str(e)}"}
+
+
+def gather_context_direct(state: PlaybookState) -> dict:
+    """
+    Alternative context-gathering for small-corpus path.
+    Receives events + classifications directly in state instead of fetching from ES.
+    Enriches mitre_context with full technique details from attack_kb.
+    """
+    severity = "MEDIUM"
+    classifications = state.get("classifications") or []
+
+    if classifications:
+        primary_scores = [c.get("primary_score", 0) for c in classifications if isinstance(c, dict) and "primary_score" in c]
+        confidence_scores = [c.get("confidence_score", 0) for c in classifications if isinstance(c, dict) and "confidence_score" in c]
+
+        for c in classifications:
+            if isinstance(c, dict):
+                pt = c.get("primary_technique")
+                if isinstance(pt, dict) and "confidence" in pt:
+                    primary_scores.append(pt["confidence"])
+
+        max_s = max(primary_scores) if primary_scores else 0
+        max_c = max(confidence_scores) if confidence_scores else 0
+
+        best = max(max_s, max_c)
+        if best > 0.8:
+            severity = "CRITICAL"
+        elif best > 0.5:
+            severity = "HIGH"
+
+    # ── Enrich mitre_context with full technique details from attack_kb ──
+    # The caller passes lightweight dicts {technique_id, name, tactic, confidence}.
+    # The synthesize and plan_response nodes expect full details with description,
+    # mitigations, detections, etc.
+    raw_context = state.get("mitre_context") or []
+    seen_tids = set()
+    enriched_context = []
+
+    for item in raw_context:
+        tid = item.get("technique_id", "")
+        if tid and tid not in seen_tids:
+            seen_tids.add(tid)
+            full = get_technique_full(tid)
+            if full:
+                enriched_context.append(full)
+            else:
+                # Fallback: use what we have + safe defaults
+                enriched_context.append({
+                    "technique_id": tid,
+                    "name": item.get("name", "Unknown"),
+                    "description": f"Technique {tid} matched by classification.",
+                    "tactics": [item.get("tactic", "Unknown")] if item.get("tactic") else [],
+                    "mitigations": [],
+                    "detections": [],
+                })
+
+    # Also pull technique IDs from classifications.primary_technique/secondary_techniques
+    for c in classifications:
+        if not isinstance(c, dict):
+            continue
+        for tkey in ["primary_technique"]:
+            pt = c.get(tkey)
+            if isinstance(pt, dict):
+                tid = pt.get("technique_id", "")
+                if tid and tid not in seen_tids:
+                    seen_tids.add(tid)
+                    full = get_technique_full(tid)
+                    if full:
+                        enriched_context.append(full)
+        for st in c.get("secondary_techniques", []):
+            if isinstance(st, dict):
+                tid = st.get("technique_id", "")
+                if tid and tid not in seen_tids:
+                    seen_tids.add(tid)
+                    full = get_technique_full(tid)
+                    if full:
+                        enriched_context.append(full)
+
+    return {
+        "severity": severity,
+        "mitre_context": enriched_context,
+    }
+
+
+def generate_playbook_direct(events: list[dict], classifications: list[dict], mitre_context: list[dict]) -> dict:
+    """Generate a playbook from direct inputs (no ES)."""
+    workflow = StateGraph(PlaybookState)
+    workflow.add_node("gather_context", gather_context_direct)
+    workflow.add_node("synthesize", synthesize)
+    workflow.add_node("plan_response", plan_response)
+    workflow.add_node("assemble", assemble)
+
+    workflow.add_edge(START, "gather_context")
+    workflow.add_edge("gather_context", "synthesize")
+    workflow.add_edge("synthesize", "plan_response")
+    workflow.add_edge("plan_response", "assemble")
+    workflow.add_edge("assemble", END)
+
+    app = workflow.compile()
+    
+    initial_state = {
+        "cluster_ids": ["direct"],
+        "events": events,
+        "classifications": classifications,
+        "mitre_context": mitre_context,
+        "severity": "UNKNOWN",
+        "executive_summary": "",
+        "case_id": "",
+        "mitre_chain": [],
+        "affected_entities": [],
+        "iocs": [],
+        "remediation_steps": [],
+        "error": "",
+        "final_playbook": {},
+    }
+
+    try:
+        final_state = app.invoke(initial_state)
+        # Check if the pipeline hit an error
+        if final_state.get("error"):
+            return {"error": final_state["error"]}
+        playbook = final_state.get("final_playbook")
+        if playbook and isinstance(playbook, dict) and playbook.get("executiveSummary"):
+            return playbook
+        return {"error": "Pipeline completed but did not produce a valid playbook"}
+    except Exception as e:
+        print(f"  [playbook_engine] Direct playbook generation failed: {e}")
+        return {"error": str(e)}
 
 
 def generate_all_clusters_playbook() -> dict:
