@@ -44,29 +44,12 @@
     "log_id": "LOG005",
     "timestamp": "2026-03-27T11:05:00Z",
     "source": "office365",
-    "Operation": "New-InboxRule",
-    "UserId": "finance_mgr@bank.local",
-    "ClientIP": "10.0.20.15",
-    "Parameters": {
-      "Name": "Sort Newsletters",
-      "MoveToFolder": "Newsletters",
-      "SubjectContainsWords": ["unsubscribe", "daily digest"]
-    }
+    "Operation": "MailItemsAccessed",
+    "UserId": "hr.user@bank.local",
+    "ClientIP": "10.0.25.10"
   },
   {
     "log_id": "LOG006",
-    "timestamp": "2026-03-27T11:06:00Z",
-    "source": "office365",
-    "Operation": "New-InboxRule",
-    "UserId": "it.admin@bank.local",
-    "ClientIP": "10.0.30.5",
-    "Parameters": {
-      "Name": "AutoSort System Alerts",
-      "MoveToFolder": "System Alerts"
-    }
-  },
-  {
-    "log_id": "LOG007",
     "timestamp": "2026-03-27T11:10:00Z",
     "source": "office365",
     "Operation": "MailItemsAccessed",
@@ -74,30 +57,40 @@
     "ClientIP": "10.0.20.15"
   },
   {
-    "log_id": "LOG008",
+    "log_id": "LOG007",
     "timestamp": "2026-03-27T11:15:00Z",
     "source": "sharepoint",
-    "Operation": "FileDownloaded",
+    "Operation": "FileAccessed",
     "UserId": "finance_mgr@bank.local",
     "ClientIP": "10.0.20.15",
     "SourceRelativeUrl": "Shared Documents/Finance/Q1_Budget_Draft.docx"
   },
   {
-    "log_id": "LOG009",
-    "timestamp": "2026-03-27T11:16:30Z",
+    "log_id": "LOG008",
+    "timestamp": "2026-03-27T11:20:00Z",
     "source": "sharepoint",
-    "Operation": "FileDownloaded",
+    "Operation": "FileAccessed",
+    "UserId": "hr.user@bank.local",
+    "ClientIP": "10.0.25.10",
+    "SourceRelativeUrl": "Shared Documents/HR/Employee_Handbook.pdf"
+  },
+  {
+    "log_id": "LOG009",
+    "timestamp": "2026-03-27T11:25:00Z",
+    "source": "office365",
+    "Operation": "MailItemsAccessed",
     "UserId": "finance_mgr@bank.local",
-    "ClientIP": "10.0.20.15",
-    "SourceRelativeUrl": "Shared Documents/Finance/Monthly_Report.xlsx"
+    "ClientIP": "10.0.20.15"
   },
   {
     "log_id": "LOG010",
-    "timestamp": "2026-03-27T11:20:00Z",
-    "source": "office365",
-    "Operation": "Send",
-    "UserId": "finance_mgr@bank.local",
-    "ClientIP": "10.0.20.15",
-    "Recipients": ["vendor@external.com"]
+    "timestamp": "2026-03-27T11:30:00Z",
+    "source": "azure_ad",
+    "OperationName": "Sign-in activity",
+    "UserPrincipalName": "hr.user@bank.local",
+    "IpAddress": "10.0.25.10",
+    "Location": "Mumbai, IN",
+    "RiskState": "none",
+    "ClientAppUsed": "Outlook"
   }
 ]
