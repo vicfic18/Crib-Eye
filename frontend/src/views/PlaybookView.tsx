@@ -1,6 +1,18 @@
 import { motion } from 'framer-motion'
-import { Download, RotateCcw, AlertTriangle, Loader } from 'lucide-react'
+import { Download, RotateCcw, AlertTriangle, Loader, CheckCircle2, Circle, AlertCircle } from 'lucide-react'
 import type { PlaybookData } from './ThreatConsole'
+
+/* ─────────────────────────────────────────
+   Pipeline stage definitions
+───────────────────────────────────────── */
+const PLAYBOOK_STAGES: { key: string; label: string; sublabel: string }[] = [
+  { key: 'gather_context',        label: 'Gather Context',   sublabel: 'Fetching clusters & MITRE data' },
+  { key: 'synthesize',            label: 'Synthesise',       sublabel: 'Building incident narrative' },
+  { key: 'plan_response',         label: 'Plan Response',    sublabel: 'Creating remediation steps' },
+  { key: 'ground_and_verify',     label: 'Ground & Verify',  sublabel: 'Checking evidence citations' },
+  { key: 'correct_with_grounding',label: 'Correct',          sublabel: 'Correcting hallucinated IDs' },
+  { key: 'assemble',              label: 'Assemble',         sublabel: 'Finalising playbook report' },
+]
 
 /* ─────────────────────────────────────────
    Props
@@ -8,6 +20,7 @@ import type { PlaybookData } from './ThreatConsole'
 interface PlaybookViewProps {
   playbookData: PlaybookData | null
   isLoading: boolean
+  playbookPhase?: string | null
   onReset?: () => void
 }
 
@@ -41,34 +54,113 @@ function formatCitations(text: string) {
 }
 
 /* ─────────────────────────────────────────
+   Step-wise Progress Bar
+───────────────────────────────────────── */
+function PlaybookProgressBar({ currentPhase }: { currentPhase: string | null | undefined }) {
+  const activeIndex = PLAYBOOK_STAGES.findIndex(s => s.key === currentPhase)
+
+  return (
+    <motion.div
+      className="pb-progress-wrap"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
+    >
+      {/* Header */}
+      <div className="pb-progress-header">
+        <div className="pb-progress-header-dot" />
+        <span className="pb-progress-header-title">Generating Incident Playbook</span>
+      </div>
+      <p className="pb-progress-subtext">
+        AI pipeline running — grounding agent will verify all evidence citations
+      </p>
+
+      {/* Stage list */}
+      <div className="pb-progress-stages">
+        {PLAYBOOK_STAGES.map((stage, idx) => {
+          const isDone    = activeIndex >= 0 && idx < activeIndex
+          const isActive  = idx === activeIndex
+          const isPending = activeIndex < 0 ? true : idx > activeIndex
+
+          return (
+            <div key={stage.key} className="pb-progress-row">
+              {/* Connector line (above, except first) */}
+              {idx > 0 && (
+                <div className={`pb-progress-connector ${isDone ? 'done' : isActive ? 'active' : ''}`} />
+              )}
+
+              <div className={`pb-progress-stage ${isActive ? 'active' : isDone ? 'done' : 'pending'}`}>
+                {/* Icon */}
+                <div className={`pb-progress-icon ${isActive ? 'active' : isDone ? 'done' : 'pending'}`}>
+                  {isDone    && <CheckCircle2 size={14} />}
+                  {isActive  && <Loader size={14} className="pb-spin" />}
+                  {isPending && <Circle size={14} />}
+                </div>
+
+                {/* Labels */}
+                <div className="pb-progress-labels">
+                  <span className={`pb-progress-label ${isActive ? 'active' : isDone ? 'done' : ''}`}>
+                    {stage.label}
+                  </span>
+                  <span className={`pb-progress-sublabel ${isActive ? 'active' : ''}`}>
+                    {isDone   ? 'Complete'    : stage.sublabel}
+                  </span>
+                </div>
+
+                {/* Status badge */}
+                {isActive && (
+                  <motion.span
+                    className="pb-progress-badge"
+                    initial={{ opacity: 0, scale: 0.85 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                  >
+                    RUNNING
+                  </motion.span>
+                )}
+                {isDone && (
+                  <span className="pb-progress-badge done">DONE</span>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Grounding callout */}
+      <div className="pb-progress-callout">
+        <AlertCircle size={13} style={{ flexShrink: 0, color: '#f5b86b', marginTop: 1 }} />
+        <span>
+          <strong>Grounding Agent</strong> — after synthesis, every evidence citation is verified
+          against real Elasticsearch log IDs. Hallucinated references are automatically corrected.
+        </span>
+      </div>
+    </motion.div>
+  )
+}
+
+/* ─────────────────────────────────────────
    Main View
 ───────────────────────────────────────── */
-export default function PlaybookView({ playbookData, isLoading, onReset }: PlaybookViewProps) {
+export default function PlaybookView({ playbookData, isLoading, playbookPhase, onReset }: PlaybookViewProps) {
   /* ── Loading state ── */
   if (isLoading || !playbookData) {
     return (
       <div className="pb-outer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 16,
-            color: 'var(--muted)',
-          }}
-        >
-          <Loader size={28} className="spin" style={{ animation: 'spin 1.2s linear infinite', color: '#1a2a3a' }} />
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: '#1a2a3a' }}>
-            {isLoading ? 'Generating incident playbook...' : 'No playbook data available'}
-          </span>
-          {isLoading && (
-            <span style={{ fontSize: 11, color: '#2d4a5c', opacity: 0.8 }}>
-              Synthesizing evidence and building remediation plan
-            </span>
-          )}
-        </motion.div>
+        {isLoading
+          ? <PlaybookProgressBar currentPhase={playbookPhase} />
+          : (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, color: 'var(--muted)' }}
+            >
+              <Loader size={28} style={{ animation: 'pb-spin-anim 1.2s linear infinite', color: '#72edc7' }} />
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--muted)' }}>
+                No playbook data available
+              </span>
+            </motion.div>
+          )
+        }
       </div>
     )
   }

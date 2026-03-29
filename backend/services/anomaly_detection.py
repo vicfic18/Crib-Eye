@@ -125,24 +125,30 @@ def detect_anomalies(
     """
     Fit an Isolation Forest on X and return the anomalous entities.
 
-    Parameters
-    ----------
-    X            : feature matrix (rows = entity-windows)
-    entities     : entity label for each row
-    contamination: expected proportion of anomalies (default 10 %)
-    n_estimators : number of trees in the forest
-    random_state : for reproducibility
-
-    Returns
-    -------
-    List of dicts for anomalous rows:
-      {entity, anomaly_score, label}
+    Robustness:
+    - Adaptive contamination: bumped to max(contamination, 1/n_samples) so at
+      least 1 entity is always flagged on small datasets (n < 10 common in demos).
+    - Hard minimum: if IForest still returns 0 anomalies (can happen due to
+      float rounding at the threshold boundary), the highest-scoring entity is
+      force-flagged with label=1.
     """
     if X.empty:
         return []
 
+    n_samples = len(X)
+    # Ensure contamination is high enough that at least 1 sample gets flagged
+    effective_contamination = max(contamination, 1.0 / n_samples)
+    # PyOD requires contamination < 0.5
+    effective_contamination = min(effective_contamination, 0.499)
+
+    if effective_contamination != contamination:
+        print(
+            f"  [anomaly_detection] Adaptive contamination: "
+            f"{contamination} → {effective_contamination:.3f} (n={n_samples})"
+        )
+
     model = IForest(
-        contamination=contamination,
+        contamination=effective_contamination,
         n_estimators=n_estimators,
         random_state=random_state,
     )
@@ -163,11 +169,26 @@ def detect_anomalies(
                 }
             )
 
+    # ── Hard minimum: always flag at least the top-scoring entity ──
+    if not anomalies:
+        top_idx = int(scores.argmax())
+        print(
+            f"  [anomaly_detection] IForest returned 0 anomalies — "
+            f"force-flagging top scorer at index {top_idx}"
+        )
+        anomalies.append(
+            {
+                "entity": entities[top_idx],
+                "anomaly_score": round(float(scores[top_idx]), 6),
+                "label": 1,
+                "features": X.iloc[top_idx].to_dict(),
+            }
+        )
+
     # Sort by descending anomaly score so the most suspicious come first
     anomalies.sort(key=lambda x: x["anomaly_score"], reverse=True)
 
     # Compute percentile scores for each anomaly
-    # Percentile = "this entity is more anomalous than X% of all entities"
     all_scores = model.decision_scores_.tolist()
     for anomaly in anomalies:
         raw_score = anomaly["anomaly_score"]

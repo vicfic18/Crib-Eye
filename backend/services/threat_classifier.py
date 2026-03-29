@@ -988,7 +988,17 @@ def fetch_cluster_events(
     time_to: str,
     max_docs: int = 5_000,
 ) -> list[dict]:
-    """Fetch ECS events belonging to entities in the cluster."""
+    """
+    Fetch ECS events belonging to entities in the cluster.
+
+    Robustness strategy:
+    1. Try with a buffered timestamp range (±1 hour) — handles narrow singleton
+       clusters where time_from == time_to, or minor timestamp drift.
+    2. If that yields 0 results, retry with entity filter only (no timestamp range).
+    3. If no entity_ids have the `::` format, fetch all recent logs.
+    """
+    from datetime import timedelta
+
     should_clauses = []
     for eid in entity_ids:
         if "::" not in eid:
@@ -996,53 +1006,104 @@ def fetch_cluster_events(
         field, value = eid.split("::", 1)
         should_clauses.append({"match_phrase": {field: value}})
 
-    if not should_clauses:
-        return []
-
-    query = {
-        "bool": {
-            "filter": [
-                {"range": {"@timestamp": {"gte": time_from, "lte": time_to}}},
-            ],
-            "should": should_clauses,
-            "minimum_should_match": 1,
-        }
-    }
-
-    docs: list[dict] = []
-    try:
-        resp = es.search(
-            index=ES_LOG_INDEX,
-            query=query,
-            size=min(max_docs, 1000),
-            sort=[{"@timestamp": "asc"}],
-            scroll="2m",
-        )
-        scroll_id = resp.get("_scroll_id")
-        hits = resp["hits"]["hits"]
-        for hit in hits:
-            doc = hit["_source"]
-            doc["_id"] = hit["_id"]
-            docs.append(doc)
-
-        while hits and len(docs) < max_docs:
-            resp = es.scroll(scroll_id=scroll_id, scroll="2m")
+    def _run_query(query: dict) -> list[dict]:
+        docs: list[dict] = []
+        try:
+            resp = es.search(
+                index=ES_LOG_INDEX,
+                query=query,
+                size=min(max_docs, 1000),
+                sort=[{"@timestamp": "asc"}],
+                scroll="2m",
+            )
+            scroll_id = resp.get("_scroll_id")
             hits = resp["hits"]["hits"]
             for hit in hits:
                 doc = hit["_source"]
                 doc["_id"] = hit["_id"]
                 docs.append(doc)
 
-        if scroll_id:
-            try:
-                es.clear_scroll(scroll_id=scroll_id)
-            except Exception:
-                pass
-    except Exception as exc:
-        print(f"  [threat_classifier] Event fetch error: {exc}")
+            while hits and len(docs) < max_docs:
+                resp = es.scroll(scroll_id=scroll_id, scroll="2m")
+                hits = resp["hits"]["hits"]
+                for hit in hits:
+                    doc = hit["_source"]
+                    doc["_id"] = hit["_id"]
+                    docs.append(doc)
 
-    print(f"  [threat_classifier] Fetched {len(docs)} events for cluster")
+            if scroll_id:
+                try:
+                    es.clear_scroll(scroll_id=scroll_id)
+                except Exception:
+                    pass
+        except Exception as exc:
+            print(f"  [threat_classifier] Event fetch error: {exc}")
+        return docs
+
+    # ── Attempt 1: timestamp range with ±1h buffer ──
+    if time_from and time_to:
+        try:
+            # Parse ISO timestamps and add a generous buffer
+            from datetime import timezone
+            import re
+
+            def _parse_iso(ts: str) -> "datetime":
+                ts = ts.replace("Z", "+00:00")
+                return datetime.fromisoformat(ts)
+
+            dt_from = _parse_iso(time_from) - timedelta(hours=1)
+            dt_to   = _parse_iso(time_to)   + timedelta(hours=1)
+            buffered_from = dt_from.isoformat()
+            buffered_to   = dt_to.isoformat()
+        except Exception:
+            buffered_from = time_from
+            buffered_to   = time_to
+
+        if should_clauses:
+            query_with_ts = {
+                "bool": {
+                    "filter": [
+                        {"range": {"@timestamp": {"gte": buffered_from, "lte": buffered_to}}},
+                    ],
+                    "should": should_clauses,
+                    "minimum_should_match": 1,
+                }
+            }
+        else:
+            query_with_ts = {
+                "bool": {
+                    "filter": [
+                        {"range": {"@timestamp": {"gte": buffered_from, "lte": buffered_to}}},
+                    ]
+                }
+            }
+
+        docs = _run_query(query_with_ts)
+        if docs:
+            print(f"  [threat_classifier] Fetched {len(docs)} events for cluster (with timestamp filter)")
+            return docs
+
+    # ── Attempt 2: entity filter only (no timestamp) ──
+    if should_clauses:
+        print("  [threat_classifier] Timestamp filter yielded 0 results — retrying with entity filter only")
+        entity_only_query = {
+            "bool": {
+                "should": should_clauses,
+                "minimum_should_match": 1,
+            }
+        }
+        docs = _run_query(entity_only_query)
+        if docs:
+            print(f"  [threat_classifier] Fetched {len(docs)} events for cluster (entity-only filter)")
+            return docs
+
+    # ── Attempt 3: fetch all logs (last resort for tiny datasets) ──
+    print("  [threat_classifier] Entity filter yielded 0 results — fetching all recent logs")
+    all_logs_query = {"match_all": {}}
+    docs = _run_query(all_logs_query)
+    print(f"  [threat_classifier] Fetched {len(docs)} events for cluster (all-logs fallback)")
     return docs
+
 
 
 # ── 3. Scoring engine ───────────────────────────────────────────────────────

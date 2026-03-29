@@ -608,16 +608,7 @@ def _normalize_mapping(
     return normalized
 
 
-def _extract_json_from_text(text: str) -> dict:
-    text = re.sub(r"```(?:json)?", "", text).strip()
-    start = text.find("{")
-    end = text.rfind("}")
-    if start == -1 or end == -1 or end <= start:
-        raise ValueError("No JSON object found in LLM response.")
-    return json.loads(text[start : end + 1])
-
-
-def llm_schema_mapper(state: PipelineState) -> dict:
+ def llm_schema_mapper(state: PipelineState) -> dict:
     sample_record = _build_unified_schema(state["parsed_records"])
     user_prompt = build_mapping_user_prompt(sample_record)
 

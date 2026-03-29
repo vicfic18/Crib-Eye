@@ -217,6 +217,9 @@ export default function ThreatConsole() {
   // Playbook data
   const [playbookData, setPlaybookData] = useState<PlaybookData | null>(null)
 
+  // Current stage within the playbook pipeline (for the progress bar)
+  const [playbookPhase, setPlaybookPhase] = useState<string | null>(null)
+
   // Which pipeline phase is currently active (for showing loading states in views)
   const [activePhase, setActivePhase] = useState<string | null>(null)
 
@@ -425,11 +428,12 @@ export default function ThreatConsole() {
           setClassifyResult({ total: 0, successful: 0, results: [] })
         }
 
-        // ── Phase 5: Playbook Generation ──
+        // ── Phase 5: Playbook Generation (SSE) ──
         if (signal.aborted) return
 
         if (clusterIds.length > 0) {
           setActivePhase('playbook')
+          setPlaybookPhase(null)
           pipelineGoToStep(4)
 
           const pbResp = await fetch(`${API_BASE_URL}/playbook/generate/batch`, {
@@ -439,18 +443,51 @@ export default function ThreatConsole() {
             signal,
           })
           if (!pbResp.ok) throw new Error(`Playbook generation failed (${pbResp.status})`)
-          const pbData: PlaybookData = await pbResp.json()
-          setPlaybookData(pbData)
+          if (!pbResp.body) throw new Error('No playbook response body')
+
+          const pbReader = pbResp.body.getReader()
+          const pbDecoder = new TextDecoder()
+          let pbBuffer = ''
+          let finalPlaybook: PlaybookData | null = null
+
+          pbOuterLoop:
+          while (true) {
+            const { value, done } = await pbReader.read()
+            if (done) break
+            pbBuffer += pbDecoder.decode(value, { stream: true })
+            const pbChunks = pbBuffer.split('\n\n')
+            pbBuffer = pbChunks.pop() ?? ''
+            for (const chunk of pbChunks) {
+              const payload = parseSSEChunk(chunk)
+              if (!payload) continue
+              const evt = payload as Record<string, unknown>
+              if (evt.step && evt.status === 'running') {
+                setPlaybookPhase(evt.step as string)
+              } else if (evt.step && evt.status === 'done') {
+                // keep phase showing until next running arrives
+              } else if (evt.status === 'complete') {
+                finalPlaybook = (evt.playbook as PlaybookData) ?? null
+                setPlaybookPhase(null)
+                break pbOuterLoop
+              } else if (evt.status === 'error') {
+                throw new Error(`Playbook error at stage "${evt.step}": ${evt.detail}`)
+              }
+            }
+          }
+
+          if (finalPlaybook) setPlaybookData(finalPlaybook)
         } else {
           pipelineGoToStep(4)
         }
 
         setActivePhase(null)
+        setPlaybookPhase(null)
       } catch (err) {
         if (signal.aborted) return
         const msg = err instanceof Error ? err.message : 'Unknown error'
         setPipelineError(msg)
         setActivePhase(null)
+        setPlaybookPhase(null)
       } finally {
         setIsRunning(false)
         if (abortRef.current === controller) abortRef.current = null
@@ -510,6 +547,7 @@ export default function ThreatConsole() {
       key="playbook"
       playbookData={playbookData}
       isLoading={activePhase === 'playbook'}
+      playbookPhase={playbookPhase}
       onReset={() => { userBrowsingRef.current = false; navigateTo(0) }}
     />,
   ]
