@@ -5,7 +5,7 @@ End-to-end orchestration that chains:
   observation extraction → case segmentation → synthesis → classification → playbook
 """
 
-from services.small_corpus_models import HybridAnalysisResult
+from services.small_corpus_models import HybridAnalysisResult, CaseDraft
 from services.observation_extractors import (
     run_all_detectors,
     compute_coverage,
@@ -13,7 +13,7 @@ from services.observation_extractors import (
     extract_event_id,
     identify_benign_events,
 )
-from services.small_corpus_agent import synthesize_case, validate_draft, llm_extract_observations
+from services.small_corpus_agent import cluster_case, detect_anomalies, validate_draft, llm_extract_observations
 from services.threat_classifier import ES_CLUSTER_INDEX, run_threat_classification
 from services.playbook_engine import generate_playbook_direct
 from services.ecs_pipeline import get_es_client
@@ -74,23 +74,35 @@ def run_small_corpus_analysis(ecs_events: list[dict]) -> HybridAnalysisResult:
     classifications = []
     synthetic_clusters_to_persist = []
 
-    # ── 4–6. Per-case: Synthesize → Validate → Classify ─────────────────
+    # ── 4–6. Per-case: Cluster → Detect Anomalies → Classify ───────────────
     for case in cases:
         print(f"  [small_corpus_pipeline] Processing case {case.case_id} ({len(case.observations)} obs, {len(case.event_ids)} events)")
 
         # Collect the actual events belonging to this case
         case_events = [event_by_id[eid] for eid in case.event_ids if eid in event_by_id]
         if not case_events:
-            # Fallback: use all events
             case_events = ecs_events
 
-        # 4. Synthesize
-        draft = synthesize_case(case, ecs_events)
+        # 4a. Cluster (LLM #1) — narrative, timeline, incident_label
+        cluster_output = cluster_case(case, ecs_events)
 
-        # 5. Validate
+        # 4b. Detect anomalies (LLM #2) — key_findings, IOCs, entities, confidence
+        anomaly_output = detect_anomalies(case, cluster_output, ecs_events)
+
+        # 4c. Assemble CaseDraft and validate
+        draft = CaseDraft(
+            case_id=case.case_id,
+            narrative=cluster_output["narrative"],
+            incident_label=cluster_output["incident_label"],
+            timeline=cluster_output["timeline"],
+            key_findings=anomaly_output["key_findings"],
+            affected_entities=anomaly_output["affected_entities"],
+            iocs=anomaly_output["iocs"],
+            confidence=anomaly_output["confidence"],
+        )
         valid_draft = validate_draft(draft, all_event_ids_set)
 
-        # 6. Build a synthetic cluster and classify
+        # 5. Build synthetic cluster doc for MITRE agent
         cluster_doc = {
             "cluster_id": case.case_id,
             "created_at": case.time_from,
@@ -98,9 +110,9 @@ def run_small_corpus_analysis(ecs_events: list[dict]) -> HybridAnalysisResult:
             "time_to": case.time_to,
             "entity_ids": case.entity_ids,
             "anomaly_ids": case.observation_ids,
-            "anomaly_score": draft.confidence,
-            "confidence_score": draft.confidence,
-            "confidence_percentile": f"{int(draft.confidence * 100)}%",
+            "anomaly_score": valid_draft.confidence,
+            "confidence_score": valid_draft.confidence,
+            "confidence_percentile": f"{int(valid_draft.confidence * 100)}%",
             "coherence_score": 1.0,
             "temporal_score": 1.0,
             "entity_overlap_score": 1.0,
@@ -110,6 +122,7 @@ def run_small_corpus_analysis(ecs_events: list[dict]) -> HybridAnalysisResult:
         }
         synthetic_clusters_to_persist.append(cluster_doc)
 
+        # 6. MITRE classification via existing agent
         try:
             class_result = run_threat_classification(
                 cluster_id=case.case_id,
