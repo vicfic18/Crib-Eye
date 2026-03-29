@@ -25,6 +25,74 @@ interface MitigationReviewViewProps {
 }
 
 /* ─────────────────────────────────────────
+   No Threats Detected Component
+───────────────────────────────────────── */
+function NoThreatsDetectedReview({ onProceed }: { onProceed: () => void }) {
+  return (
+    <motion.div
+      className="no-threats-container"
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] }}
+    >
+      <motion.div
+        className="no-threats-icon-wrap"
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ duration: 0.4, delay: 0.2, type: 'spring', stiffness: 200 }}
+      >
+        <ShieldCheck size={64} strokeWidth={1.5} />
+      </motion.div>
+      <motion.h2
+        className="no-threats-title"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.3 }}
+      >
+        No Threats Detected
+      </motion.h2>
+      <motion.p
+        className="no-threats-subtitle"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.4 }}
+      >
+        The analysis is complete. No security threats or suspicious activities were identified 
+        in the provided logs. No remediation steps are required.
+      </motion.p>
+      <motion.div
+        className="no-threats-stats"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.5 }}
+      >
+        <div className="no-threats-stat">
+          <span className="no-threats-stat-value">0</span>
+          <span className="no-threats-stat-label">Threats Found</span>
+        </div>
+        <div className="no-threats-stat">
+          <span className="no-threats-stat-value">0</span>
+          <span className="no-threats-stat-label">Mitigations Needed</span>
+        </div>
+        <div className="no-threats-stat">
+          <span className="no-threats-stat-value no-threats-stat-value-safe">SAFE</span>
+          <span className="no-threats-stat-label">Status</span>
+        </div>
+      </motion.div>
+      <motion.button
+        className="no-threats-proceed-btn"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.6 }}
+        onClick={onProceed}
+      >
+        View Summary Report
+      </motion.button>
+    </motion.div>
+  )
+}
+
+/* ─────────────────────────────────────────
    Live Stage Progress (shown while loading)
 ───────────────────────────────────────── */
 function MitigationProgressBar({ currentPhase }: { currentPhase: string | null | undefined }) {
@@ -220,6 +288,15 @@ export default function MitigationReviewView({
     )
   }
 
+  // Show "No Threats Detected" UI when there are no remediation steps
+  if (steps.length === 0) {
+    return (
+      <div className="mr-view" style={{ alignItems: 'center', justifyContent: 'center' }}>
+        <NoThreatsDetectedReview onProceed={onProceed} />
+      </div>
+    )
+  }
+
   return (
     <div className="mr-view">
       {/* ── Header ── */}
@@ -259,11 +336,6 @@ export default function MitigationReviewView({
 
       {/* ── Step Cards ── */}
       <div className="mr-list">
-        {steps.length === 0 && (
-          <div className="mr-empty">
-            No remediation steps were generated. Proceed to view the playbook summary.
-          </div>
-        )}
         {steps.map((step, i) => (
           <StepCard
             key={step.id}

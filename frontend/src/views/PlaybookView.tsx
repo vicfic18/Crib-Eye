@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Download, RotateCcw, AlertTriangle, Loader, CheckCircle2, Circle, AlertCircle } from 'lucide-react'
+import { Download, RotateCcw, AlertTriangle, Loader, CheckCircle2, Circle, AlertCircle, ShieldCheck } from 'lucide-react'
 import type { PlaybookData } from './ThreatConsole'
 
 /* ─────────────────────────────────────────
@@ -32,8 +32,19 @@ function severityColor(severity: string): string {
     case 'CRITICAL': return 'var(--red, #ef4444)'
     case 'HIGH':     return 'var(--orange, #f97316)'
     case 'MEDIUM':   return 'var(--yellow, #eab308)'
+    case 'INFO':     return '#72edc7'
     default:         return 'var(--muted, #888)'
   }
+}
+
+/* ─────────────────────────────────────────
+   Severity icon component
+───────────────────────────────────────── */
+function SeverityIcon({ severity }: { severity: string }) {
+  if (severity.toUpperCase() === 'INFO') {
+    return <ShieldCheck size={11} />
+  }
+  return <AlertTriangle size={11} />
 }
 
 /* ─────────────────────────────────────────
@@ -271,7 +282,7 @@ export default function PlaybookView({ playbookData, isLoading, playbookPhase, o
                   <td className="pb-meta-key">Severity</td>
                   <td className="pb-meta-val">
                     <span className="pb-severity-inline" style={{ color: severityColor(report.severity) }}>
-                      <AlertTriangle size={11} />
+                      <SeverityIcon severity={report.severity} />
                       {report.severity}
                     </span>
                   </td>

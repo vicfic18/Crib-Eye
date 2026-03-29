@@ -11,7 +11,7 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import type { TooltipProps } from 'recharts'
-import { AlertOctagon, Clock, Users, Loader } from 'lucide-react'
+import { AlertOctagon, Clock, Users, Loader, ShieldCheck } from 'lucide-react'
 import type { FeatureDoc, AnomalyEntity, ClusterDoc, EcsRecord } from './ThreatConsole'
 
 /* ─────────────────────────────────────────
@@ -240,6 +240,65 @@ function CustomTooltip({ active, payload }: RechartsTooltipProps) {
 }
 
 /* ─────────────────────────────────────────
+   No Threats Detected Component
+───────────────────────────────────────── */
+function NoThreatsDetected({ isRevisiting, entityCount }: { isRevisiting: boolean; entityCount: number }) {
+  return (
+    <motion.div
+      className="no-threats-container"
+      initial={isRevisiting ? false : { opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] }}
+    >
+      <motion.div
+        className="no-threats-icon-wrap"
+        initial={isRevisiting ? false : { scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ duration: 0.4, delay: isRevisiting ? 0 : 0.2, type: 'spring', stiffness: 200 }}
+      >
+        <ShieldCheck size={64} strokeWidth={1.5} />
+      </motion.div>
+      <motion.h2
+        className="no-threats-title"
+        initial={isRevisiting ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: isRevisiting ? 0 : 0.3 }}
+      >
+        No Threats Detected
+      </motion.h2>
+      <motion.p
+        className="no-threats-subtitle"
+        initial={isRevisiting ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: isRevisiting ? 0 : 0.4 }}
+      >
+        All {entityCount} entities analyzed are within normal behavioral parameters.
+        No anomalous activity was identified in the dataset.
+      </motion.p>
+      <motion.div
+        className="no-threats-stats"
+        initial={isRevisiting ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: isRevisiting ? 0 : 0.5 }}
+      >
+        <div className="no-threats-stat">
+          <span className="no-threats-stat-value">{entityCount}</span>
+          <span className="no-threats-stat-label">Entities Analyzed</span>
+        </div>
+        <div className="no-threats-stat">
+          <span className="no-threats-stat-value">0</span>
+          <span className="no-threats-stat-label">Anomalies Found</span>
+        </div>
+        <div className="no-threats-stat">
+          <span className="no-threats-stat-value">0</span>
+          <span className="no-threats-stat-label">Clusters Formed</span>
+        </div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
+/* ─────────────────────────────────────────
    Main View
 ───────────────────────────────────────── */
 export default function AnomalyView({
@@ -261,6 +320,7 @@ export default function AnomalyView({
   )
 
   const hasData = normal.length > 0 || anomalous.length > 0
+  const hasNoThreats = !isLoading && hasData && anomalies.length === 0 && clusters.length === 0
 
   // Compute x-axis domain
   const allX = [...normal, ...anomalous].map((p) => p.x)
@@ -269,6 +329,15 @@ export default function AnomalyView({
   // Compute y-axis max
   const allY = [...normal, ...anomalous].map((p) => p.y)
   const maxY = allY.length > 0 ? Math.min(Math.max(...allY) + 10, 100) : 100
+
+  // Show "No Threats Detected" UI when analysis is complete but no anomalies found
+  if (hasNoThreats) {
+    return (
+      <div className="anomaly-view">
+        <NoThreatsDetected isRevisiting={isRevisiting} entityCount={featureDocs.length} />
+      </div>
+    )
+  }
 
   return (
     <div className="anomaly-view">

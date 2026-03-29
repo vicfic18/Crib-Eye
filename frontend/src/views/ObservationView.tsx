@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { AlertCircle, FileSearch, Loader, Clock, Users, Database } from 'lucide-react'
+import { AlertCircle, FileSearch, Loader, Clock, Users, Database, ShieldCheck } from 'lucide-react'
 import type { Observation, CandidateCase } from './ThreatConsole'
 
 interface ObservationViewProps {
@@ -54,6 +54,65 @@ function StrategyBanner({
         )}
       </div>
     </div>
+  )
+}
+
+/* ─────────────────────────────────────────
+   No Threats Detected Component
+───────────────────────────────────────── */
+function NoThreatsDetected({ isRevisiting, totalRecords }: { isRevisiting: boolean; totalRecords: number }) {
+  return (
+    <motion.div
+      className="no-threats-container"
+      initial={isRevisiting ? false : { opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] }}
+    >
+      <motion.div
+        className="no-threats-icon-wrap"
+        initial={isRevisiting ? false : { scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ duration: 0.4, delay: isRevisiting ? 0 : 0.2, type: 'spring', stiffness: 200 }}
+      >
+        <ShieldCheck size={64} strokeWidth={1.5} />
+      </motion.div>
+      <motion.h2
+        className="no-threats-title"
+        initial={isRevisiting ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: isRevisiting ? 0 : 0.3 }}
+      >
+        No Threats Detected
+      </motion.h2>
+      <motion.p
+        className="no-threats-subtitle"
+        initial={isRevisiting ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: isRevisiting ? 0 : 0.4 }}
+      >
+        All {totalRecords} events have been analyzed using deterministic extractors and LLM synthesis.
+        No suspicious patterns or anomalous activity was identified in the dataset.
+      </motion.p>
+      <motion.div
+        className="no-threats-stats"
+        initial={isRevisiting ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: isRevisiting ? 0 : 0.5 }}
+      >
+        <div className="no-threats-stat">
+          <span className="no-threats-stat-value">{totalRecords}</span>
+          <span className="no-threats-stat-label">Events Analyzed</span>
+        </div>
+        <div className="no-threats-stat">
+          <span className="no-threats-stat-value">0</span>
+          <span className="no-threats-stat-label">Observations Found</span>
+        </div>
+        <div className="no-threats-stat">
+          <span className="no-threats-stat-value">0</span>
+          <span className="no-threats-stat-label">Cases Identified</span>
+        </div>
+      </motion.div>
+    </motion.div>
   )
 }
 
@@ -229,6 +288,17 @@ export default function ObservationView({
     )
   }
 
+  // Check if no threats were detected (no cases and no observations)
+  const hasNoThreats = !isLoading && candidateCases.length === 0
+
+  if (hasNoThreats) {
+    return (
+      <div className="anomaly-view">
+        <NoThreatsDetected isRevisiting={isRevisiting} totalRecords={totalRecords} />
+      </div>
+    )
+  }
+
   return (
     <div className="anomaly-view">
       <StrategyBanner
@@ -241,27 +311,11 @@ export default function ObservationView({
         Correlated Identity & Threat Cases
       </div>
 
-      {candidateCases.length === 0 ? (
-        <div
-          style={{
-            textAlign: 'center',
-            color: 'var(--muted)',
-            fontSize: 13,
-            padding: 40,
-            background: 'var(--surface-50)',
-            borderRadius: 8,
-            border: '1px dashed var(--border)',
-          }}
-        >
-          No suspicious observations detected.
-        </div>
-      ) : (
-        <div className="cases-list">
-          {candidateCases.map((c, i) => (
-            <CaseSection key={c.case_id} cCase={c} index={i} isRevisiting={isRevisiting} />
-          ))}
-        </div>
-      )}
+      <div className="cases-list">
+        {candidateCases.map((c, i) => (
+          <CaseSection key={c.case_id} cCase={c} index={i} isRevisiting={isRevisiting} />
+        ))}
+      </div>
     </div>
   )
 }

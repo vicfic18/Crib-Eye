@@ -416,7 +416,26 @@ export default function ThreatConsole() {
 
   // Called when user clicks "Generate Final Playbook" in the review view
   const handleMitigationProceed = useCallback(() => {
-    if (!rawPlaybookData) return
+    // For the "no threats" case, allow proceeding even without playbook data
+    if (!rawPlaybookData) {
+      // Create a minimal "no threats" playbook
+      const emptyPlaybook: PlaybookData = {
+        generatedAt: new Date().toISOString(),
+        severity: 'info',
+        caseId: 'no-threats',
+        classification: 'No Threats Detected',
+        executiveSummary: 'Analysis complete. No security threats or suspicious activities were identified in the provided logs. All events appear to be normal business operations.',
+        mitreChain: [],
+        affectedEntities: [],
+        iocs: [],
+        remediationSteps: [],
+      }
+      setPlaybookData(emptyPlaybook)
+      userBrowsingRef.current = false
+      setMaxReachedStep((prev) => Math.max(prev, 5))
+      navigateTo(5)
+      return
+    }
     // Filter to only approved steps
     const filteredSteps = rawPlaybookData.remediationSteps.filter((s) =>
       approvedStepIds.has(s.id),

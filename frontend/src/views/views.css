@@ -3004,3 +3004,100 @@
 }
 
 .mrl-callout strong { color: #72edc7; }
+
+/* ═══════════════════════════════════════
+   No Threats Detected View
+   ═══════════════════════════════════════ */
+.no-threats-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  text-align: center;
+  min-height: 400px;
+}
+
+.no-threats-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 120px;
+  border-radius: 50% !important;
+  background: rgba(114, 237, 199, 0.08);
+  border: 2px solid rgba(114, 237, 199, 0.25);
+  color: #72edc7;
+  margin-bottom: 24px;
+}
+
+.no-threats-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: #72edc7;
+  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+}
+
+.no-threats-subtitle {
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 480px;
+  line-height: 1.7;
+  margin: 0 0 32px;
+}
+
+.no-threats-stats {
+  display: flex;
+  gap: 32px;
+  padding: 20px 32px;
+  background: var(--surface-0);
+  border: 1px solid var(--line-soft);
+}
+
+.no-threats-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.no-threats-stat-value {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.no-threats-stat-label {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.no-threats-stat-value-safe {
+  color: #72edc7;
+}
+
+.no-threats-proceed-btn {
+  margin-top: 24px;
+  padding: 14px 32px;
+  background: #72edc7;
+  border: none;
+  color: #081a13;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 0 20px rgba(114, 237, 199, 0.2), 0 0 50px rgba(114, 237, 199, 0.08);
+}
+
+.no-threats-proceed-btn:hover {
+  background: #84f2d1;
+  box-shadow: 0 0 32px rgba(114, 237, 199, 0.4), 0 0 70px rgba(114, 237, 199, 0.15);
+}
