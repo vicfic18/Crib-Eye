@@ -67,11 +67,18 @@ function buildScatterData(
 /* ─────────────────────────────────────────
    Cluster card types
 ───────────────────────────────────────── */
+interface ClusterAnomalyInfo {
+  entity: string
+  anomalyScore: number
+  confidenceScore: string
+}
+
 interface ClusterCardData {
   id: string
   label: string
   timeWindow: string
   entities: string[]
+  anomalyDetails: ClusterAnomalyInfo[]
   coherence: number
   temporal: number
   overlap: number
@@ -79,7 +86,7 @@ interface ClusterCardData {
   confidencePercentile: string
 }
 
-function clusterToCardData(c: ClusterDoc): ClusterCardData {
+function clusterToCardData(c: ClusterDoc, anomalies: AnomalyEntity[]): ClusterCardData {
   const score = c.confidence_score ?? c.anomaly_score
   const severity: ClusterCardData['severity'] =
     score >= 0.8 ? 'critical' : score >= 0.6 ? 'high' : 'medium'
@@ -94,6 +101,24 @@ function clusterToCardData(c: ClusterDoc): ClusterCardData {
     timeWindow = `${fmt(from)} – ${fmt(to)} UTC`
   }
 
+  // Match anomalies to this cluster by entity_ids, deduplicated
+  const entitySet = new Set(c.entity_ids)
+  const seen = new Set<string>()
+  const anomalyDetails: ClusterAnomalyInfo[] = anomalies
+    .filter((a) => {
+      if (!entitySet.has(a.entity) || seen.has(a.entity)) return false
+      seen.add(a.entity)
+      return true
+    })
+    .map((a) => ({
+      entity: a.entity,
+      anomalyScore: a.anomaly_score,
+      confidenceScore: a.confidence_percentile
+        ?? (a.confidence_score != null
+          ? `${(a.confidence_score * 100).toFixed(1)}%`
+          : `${(a.anomaly_score * 100).toFixed(1)}%`),
+    }))
+
   return {
     id: c.cluster_id.slice(0, 12),
     label: c.detected_tactics.length > 0
@@ -101,6 +126,7 @@ function clusterToCardData(c: ClusterDoc): ClusterCardData {
       : `Cluster ${c.cluster_id.slice(0, 8)}`,
     timeWindow,
     entities: c.entity_ids,
+    anomalyDetails,
     coherence: c.coherence_score,
     temporal: c.temporal_score,
     overlap: c.entity_overlap_score,
@@ -170,11 +196,18 @@ function ClusterCard({ cluster, index, isRevisiting }: { cluster: ClusterCardDat
         <span className="cluster-time">{cluster.entities.length} entities</span>
       </div>
 
-      <div className="cluster-entities">
-        {cluster.entities.map((e) => (
-          <span key={e} className="entity-tag">{e}</span>
-        ))}
-      </div>
+      {/* ── Anomalies in this cluster ── */}
+      {cluster.anomalyDetails.length > 0 && (
+        <div className="cluster-anomaly-list">
+          <span className="cluster-anomaly-list-label">Anomalies</span>
+          {cluster.anomalyDetails.map((a) => (
+            <div key={a.entity} className="cluster-anomaly-row">
+              <span className="cluster-anomaly-entity">{a.entity}</span>
+              <span className="cluster-anomaly-score">{a.confidenceScore}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="cluster-scores">
         {[
@@ -224,8 +257,8 @@ export default function AnomalyView({
   )
 
   const clusterCards = useMemo(
-    () => clusters.map(clusterToCardData),
-    [clusters],
+    () => clusters.map((c) => clusterToCardData(c, anomalies)),
+    [clusters, anomalies],
   )
 
   const hasData = normal.length > 0 || anomalous.length > 0

@@ -1158,6 +1158,53 @@
   letter-spacing: 0.04em;
 }
 
+/* ── Anomaly list inside cluster card ── */
+.cluster-anomaly-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.cluster-anomaly-list-label {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.cluster-anomaly-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 3px;
+}
+
+.cluster-anomaly-entity {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: #c2d4de;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.cluster-anomaly-score {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: #df7588;
+  flex-shrink: 0;
+}
+
 .cluster-scores {
   display: flex;
   flex-direction: column;
