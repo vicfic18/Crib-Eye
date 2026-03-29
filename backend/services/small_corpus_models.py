@@ -51,4 +51,4 @@ class HybridAnalysisResult(BaseModel):
     used_llm_fallback: bool
     cases: list[CandidateCase]
     classifications: list[dict[str, Any]]
-    playbook: dict[str, Any]
+    playbook: dict[str, Any] = Field(default_factory=dict)

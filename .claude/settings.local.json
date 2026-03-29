@@ -29,7 +29,11 @@
       "Bash(grep -r \"kill.chain\\\\|stage.04\\\\|stage.4\\\\|Stage 04\" '/Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/frontend/src' --include=*.tsx --include=*.ts --include=*.jsx --include=*.js)",
       "Bash(find /Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/frontend/src -type f \\\\\\(-name *.tsx -o -name *.ts \\\\\\))",
       "Bash(curl -s http://localhost:8000/features/detect -X POST -H 'Content-Type: application/json')",
-      "Bash(python3 -m json.tool)"
+      "Bash(python3 -m json.tool)",
+      "Bash(grep -r \"coverage\\\\|threshold\\\\|small\\\\|batch\" /Users/vpranav/Desktop/Dev/Barclays final/Crib-Eye/backend/services/*.py)",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''backend/services/small_corpus_agent.py''\\).read\\(\\)\\); print\\(''Syntax OK''\\)\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\(''backend/services/small_corpus_pipeline.py''\\).read\\(\\)\\); print\\(''Syntax OK''\\)\")",
+      "Bash(python -c \":*)"
     ]
   }
 }

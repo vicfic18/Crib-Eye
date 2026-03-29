@@ -879,6 +879,13 @@ def generate_playbook_direct(events: list[dict], classifications: list[dict], mi
         "final_playbook": {},
     }
 
+    try:
+        result = app.invoke(initial_state)
+        return result.get("final_playbook", {})
+    except Exception as exc:
+        print(f"  [playbook_engine] Direct playbook generation failed: {exc}")
+        return {"error": str(exc)}
+
 
 def generate_all_clusters_playbook() -> dict:
     print("\n[DEBUG] generate_all_clusters_playbook entry")

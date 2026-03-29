@@ -169,7 +169,7 @@ def run_small_corpus_analysis(ecs_events: list[dict]) -> HybridAnalysisResult:
         used_llm_fallback=used_llm_fallback,
         cases=cases,
         classifications=classifications,
-        playbook=playbook_data,
+        playbook=playbook_data or {},
     )
 
     print(f"  [small_corpus_pipeline] Pipeline complete: {len(observations)} obs, {len(cases)} cases, {len(classifications)} classifications")
