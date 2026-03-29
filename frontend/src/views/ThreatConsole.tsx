@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { CheckCircle2, ChevronRight } from 'lucide-react'
 import Stepper from './Stepper'
 import UploadView from './UploadView'
 import NormalizationView from './NormalizationView'
 import AnomalyView from './AnomalyView'
 import MitreView from './MitreView'
+import MitigationReviewView from './MitigationReviewView'
 import PlaybookView from './PlaybookView'
 import ObservationView from './ObservationView'
 import './views.css'
@@ -17,7 +19,8 @@ const STEPS_STATISTICAL = [
   { id: 1, label: 'Normalization' },
   { id: 2, label: 'Anomaly Detection' },
   { id: 3, label: 'MITRE ATT&CK' },
-  { id: 4, label: 'Playbook' },
+  { id: 4, label: 'Review' },
+  { id: 5, label: 'Playbook' },
 ]
 
 const STEPS_SMALL_CORPUS = [
@@ -189,6 +192,13 @@ export type PlaybookData = {
   error?: string
 }
 
+/* ── Approval gate label map ── */
+const APPROVAL_LABELS: Record<string, string> = {
+  normalization: 'Normalization complete — approve to begin Anomaly Detection',
+  features: 'Anomaly Detection complete — approve to begin MITRE Classification',
+  classify: 'MITRE Classification complete — approve to generate Playbook',
+}
+
 const EASE: [number, number, number, number] = [0.4, 0, 0.2, 1]
 
 const pageVariants = {
@@ -223,6 +233,41 @@ function parseSSEChunk(chunk: string): IngestSSEEvent | null {
   }
 }
 
+/* ─────────────────────────────────────────
+   Approval Gate Banner
+───────────────────────────────────────── */
+function ApprovalGate({
+  label,
+  onApprove,
+}: {
+  label: string
+  onApprove: () => void
+}) {
+  return (
+    <motion.div
+      className="approval-gate"
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 20 }}
+      transition={{ duration: 0.35, ease: EASE }}
+    >
+      <div className="approval-gate-inner">
+        <div className="approval-gate-left">
+          <CheckCircle2 size={16} className="approval-gate-icon" />
+          <span className="approval-gate-label">{label}</span>
+        </div>
+        <button className="approval-gate-btn" onClick={onApprove}>
+          Approve &amp; Proceed
+          <ChevronRight size={14} />
+        </button>
+      </div>
+    </motion.div>
+  )
+}
+
+/* ─────────────────────────────────────────
+   Main Component
+───────────────────────────────────────── */
 export default function ThreatConsole() {
   const [currentStep, setCurrentStep] = useState(0)
   const [direction, setDirection] = useState(1)
@@ -244,6 +289,25 @@ export default function ThreatConsole() {
   const [pipelineError, setPipelineError] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
+  // ── Approval Gate state ──
+  // Which phase is currently pending human approval
+  const [pendingApproval, setPendingApproval] = useState<string | null>(null)
+  // Ref that holds the resolve fn of the current approval promise
+  const approvalResolveRef = useRef<(() => void) | null>(null)
+
+  const waitForApproval = useCallback((phaseKey: string): Promise<void> => {
+    setPendingApproval(phaseKey)
+    return new Promise<void>((resolve) => {
+      approvalResolveRef.current = resolve
+    })
+  }, [])
+
+  const approvePhase = useCallback(() => {
+    approvalResolveRef.current?.()
+    approvalResolveRef.current = null
+    setPendingApproval(null)
+  }, [])
+
   // Ingest SSE events
   const [sseEvents, setSseEvents] = useState<IngestSSEEvent[]>([])
   const [ingestResult, setIngestResult] = useState<IngestSSEEvent['result'] | null>(null)
@@ -260,7 +324,9 @@ export default function ThreatConsole() {
   // Classification data
   const [classifyResult, setClassifyResult] = useState<ClassifyResult | null>(null)
 
-  // Playbook data
+  // Playbook data — raw (all steps from LLM)
+  const [rawPlaybookData, setRawPlaybookData] = useState<PlaybookData | null>(null)
+  // Playbook data — final (only approved steps)
   const [playbookData, setPlaybookData] = useState<PlaybookData | null>(null)
 
   // Current stage within the playbook pipeline (for the progress bar)
@@ -280,6 +346,9 @@ export default function ThreatConsole() {
 
   // Select dynamic steps
   const steps = analysisStrategy === 'small_corpus' ? STEPS_SMALL_CORPUS : STEPS_STATISTICAL
+
+  // ── Mitigation Review ──
+  const [approvedStepIds, setApprovedStepIds] = useState<Set<number>>(new Set())
 
   // Navigate the user's view to a step
   const navigateTo = useCallback(
@@ -323,8 +392,42 @@ export default function ThreatConsole() {
 
   const handleViewAnalysis = useCallback(() => {
     userBrowsingRef.current = false
-    navigateTo(4)
+    navigateTo(5)
   }, [navigateTo])
+
+  // Toggle a single step approval in the review view
+  const handleToggleStep = useCallback((id: number) => {
+    setApprovedStepIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
+  const handleSelectAll = useCallback(() => {
+    if (!rawPlaybookData) return
+    setApprovedStepIds(new Set(rawPlaybookData.remediationSteps.map((s) => s.id)))
+  }, [rawPlaybookData])
+
+  const handleDeselectAll = useCallback(() => {
+    setApprovedStepIds(new Set())
+  }, [])
+
+  // Called when user clicks "Generate Final Playbook" in the review view
+  const handleMitigationProceed = useCallback(() => {
+    if (!rawPlaybookData) return
+    // Filter to only approved steps
+    const filteredSteps = rawPlaybookData.remediationSteps.filter((s) =>
+      approvedStepIds.has(s.id),
+    )
+    const filtered: PlaybookData = { ...rawPlaybookData, remediationSteps: filteredSteps }
+    setPlaybookData(filtered)
+    // Navigate to the playbook view
+    userBrowsingRef.current = false
+    setMaxReachedStep((prev) => Math.max(prev, 5))
+    navigateTo(5)
+  }, [rawPlaybookData, approvedStepIds, navigateTo])
 
   /* ── Pipeline Orchestrator ── */
   const runPipeline = useCallback(
@@ -344,7 +447,9 @@ export default function ThreatConsole() {
       setAnomalies([])
       setClusters([])
       setClassifyResult(null)
+      setRawPlaybookData(null)
       setPlaybookData(null)
+      setApprovedStepIds(new Set())
       setMaxReachedStep(0)
       setShownSteps(new Set([0]))
       setAnalysisStrategy(null)
@@ -352,6 +457,7 @@ export default function ThreatConsole() {
       setCandidateCases([])
       setSmallCorpusCoverage(0)
       setUsedLlmFallback(false)
+      setPendingApproval(null)
       userBrowsingRef.current = false
 
       try {
@@ -374,9 +480,8 @@ export default function ThreatConsole() {
         const decoder = new TextDecoder()
         let buffer = ''
         let ingestOk = false
-        let finalResult: IngestSSEEvent['result'] | null = null
-
         let ingestError: string | null = null
+        let finalResult: IngestSSEEvent['result'] | null = null
 
         const consumeEvent = (evt: IngestSSEEvent): boolean => {
           setSseEvents((prev) => [...prev, evt])
@@ -410,7 +515,6 @@ export default function ThreatConsole() {
         }
 
         if (ingestError) throw new Error(ingestError)
-
         if (!ingestOk) throw new Error('Ingest stream ended without completion')
 
         // Fetch ECS records after ingest
@@ -420,13 +524,16 @@ export default function ThreatConsole() {
             const ecsData = await ecsResp.json()
             setEcsRecords(ecsData.records ?? [])
             setEcsTotal(ecsData.total ?? 0)
-          } else {
-            console.warn(`Failed to fetch ECS records: ${ecsResp.status}`)
           }
         } catch (e) {
           if (!signal.aborted) console.warn('ECS records fetch failed:', e)
         }
 
+        if (signal.aborted) return
+
+        // ── Approval Gate 1: After Normalization ──
+        setActivePhase(null)
+        await waitForApproval('normalization')
         if (signal.aborted) return
 
         // Route decision: check record count from ingest result
@@ -571,8 +678,6 @@ export default function ThreatConsole() {
           setFeatureDocs(latestData.features ?? [])
         }
 
-        if (signal.aborted) return
-
         // ── Phase 3: Anomaly Detection ──
         setActivePhase('detect')
 
@@ -587,6 +692,11 @@ export default function ThreatConsole() {
         setAnomalies(detectData.anomalies ?? [])
         setClusters(detectData.incident_clusters ?? [])
 
+        if (signal.aborted) return
+
+        // ── Approval Gate 2: After Anomaly Detection ──
+        setActivePhase(null)
+        await waitForApproval('features')
         if (signal.aborted) return
 
         // ── Phase 4: Classification ──
@@ -612,12 +722,18 @@ export default function ThreatConsole() {
           setClassifyResult({ total: 0, successful: 0, results: [] })
         }
 
-        // ── Phase 5: Playbook Generation (SSE) ──
         if (signal.aborted) return
 
+        // ── Approval Gate 3: After Classification ──
+        setActivePhase(null)
+        await waitForApproval('classify')
+        if (signal.aborted) return
+
+        // ── Phase 5: Playbook Generation (SSE) ──
         if (clusterIds.length > 0) {
           setActivePhase('playbook')
           setPlaybookPhase(null)
+          // Navigate to Review step (will hold until generation is done)
           pipelineGoToStep(4)
 
           const pbResp = await fetch(`${API_BASE_URL}/playbook/generate/batch`, {
@@ -647,8 +763,6 @@ export default function ThreatConsole() {
               const evt = payload as Record<string, unknown>
               if (evt.step && evt.status === 'running') {
                 setPlaybookPhase(evt.step as string)
-              } else if (evt.step && evt.status === 'done') {
-                // keep phase showing until next running arrives
               } else if (evt.status === 'complete') {
                 finalPlaybook = (evt.playbook as PlaybookData) ?? null
                 setPlaybookPhase(null)
@@ -659,7 +773,12 @@ export default function ThreatConsole() {
             }
           }
 
-          if (finalPlaybook) setPlaybookData(finalPlaybook)
+          if (finalPlaybook) {
+            setRawPlaybookData(finalPlaybook)
+            // Pre-approve ALL steps so the user can deselect rather than select
+            const allIds = new Set(finalPlaybook.remediationSteps.map((s) => s.id))
+            setApprovedStepIds(allIds)
+          }
         } else {
           pipelineGoToStep(4)
         }
@@ -672,12 +791,13 @@ export default function ThreatConsole() {
         setPipelineError(msg)
         setActivePhase(null)
         setPlaybookPhase(null)
+        setPendingApproval(null)
       } finally {
         setIsRunning(false)
         if (abortRef.current === controller) abortRef.current = null
       }
     },
-    [pipelineGoToStep],
+    [pipelineGoToStep, waitForApproval],
   )
 
   const startAnalysis = useCallback(() => {
@@ -739,6 +859,17 @@ export default function ThreatConsole() {
       classifyResult={classifyResult}
       clusters={clusters}
       isLoading={activePhase === 'classify'}
+    />,
+    <MitigationReviewView
+      key="review"
+      playbookData={rawPlaybookData}
+      isLoading={activePhase === 'playbook'}
+      playbookPhase={playbookPhase}
+      approvedStepIds={approvedStepIds}
+      onToggleStep={handleToggleStep}
+      onSelectAll={handleSelectAll}
+      onDeselectAll={handleDeselectAll}
+      onProceed={handleMitigationProceed}
     />,
     <PlaybookView
       key="playbook"
@@ -819,6 +950,17 @@ export default function ThreatConsole() {
           >
             {views[currentStep]}
           </motion.div>
+        </AnimatePresence>
+
+        {/* ── Approval Gate Overlay ── */}
+        <AnimatePresence>
+          {pendingApproval && APPROVAL_LABELS[pendingApproval] && (
+            <ApprovalGate
+              key={pendingApproval}
+              label={APPROVAL_LABELS[pendingApproval]}
+              onApprove={approvePhase}
+            />
+          )}
         </AnimatePresence>
       </div>
     </div>
