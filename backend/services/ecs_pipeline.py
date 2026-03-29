@@ -108,7 +108,13 @@ def parse_json_content(content: str) -> list[dict]:
         data = json.loads(pseudo_content)
         return data if isinstance(data, list) else [data]
     except json.JSONDecodeError:
-        pass
+        try:
+            # Fallback for logs that have literal unescaped quotes preceded by escaped backslashes (e.g. \\")
+            fixed_content = pseudo_content.replace('\\"', '\\\\"')
+            data = json.loads(fixed_content)
+            return data if isinstance(data, list) else [data]
+        except json.JSONDecodeError:
+            pass
 
     # 3. JSONL Breakout
     records = []

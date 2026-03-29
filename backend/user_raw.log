@@ -1,0 +1,43 @@
+{
+  "log_id": "LOG001",
+  "timestamp": "2026-03-27T02:10:00Z",
+  "source": "sysmon",
+  "EventID": 1,
+  "Image": "powershell.exe",
+  "CommandLine": "powershell Get-Service",
+  "User": "BANKLOCAL\\\\it.admin"
+},
+
+{
+  "log_id": "LOG002",
+  "timestamp": "2026-03-27T02:15:00Z",
+  "source": "sysmon",
+  "EventID": 1,
+  "Image": "C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe",
+  "CommandLine": "powershell.exe Compress-Archive -Path \\"Z:\\\\Confidential_Client_Data\\\\*\\" -DestinationPath \\"C:\\\\Users\\\\mscott\\\\Desktop\\\\personal_backup.zip\\"",
+  "User": "BANKLOCAL\\\\mscott",
+  "ParentImage": "explorer.exe"
+},
+
+{
+  "log_id": "LOG003",
+  "timestamp": "2026-03-27T02:20:00Z",
+  "source": "windows_security",
+  "EventID": 4624,
+  "user": "mscott",
+  "logon_type": 2,
+  "src_ip": "10.0.50.44"
+},
+
+{
+  "log_id": "LOG004",
+  "timestamp": "2026-03-27T02:25:00Z",
+  "source": "zeek",
+  "src_ip": "10.0.50.44",
+  "dest_ip": "31.216.146.19",
+  "dest_port": 443,
+  "service": "ssl",
+  "duration": 450.5,
+  "orig_bytes": 8500000000,
+  "resp_bytes": 1200
+}

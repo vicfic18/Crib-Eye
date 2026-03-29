@@ -47,7 +47,13 @@ def sniff_log_format(sample_lines):
 
     # 1. JSON / JSONL Check
     json_valid = sum(1 for line in lines if _is_valid_json(line))
-    if json_valid / len(lines) >= 0.8:
+    if len(lines) > 0 and json_valid / len(lines) >= 0.8:
+        return 'JSON'
+
+    # 1.1 Pseudo-JSON and Heuristic Check
+    sample_text = '\n'.join(lines)
+    first_char = next((c for c in sample_text if c.strip()), "")
+    if first_char in ("{", "["):
         return 'JSON'
 
     # 2. XML Check
@@ -94,6 +100,23 @@ def parse_json(file_path):
             else:
                 records.append(data)
         except json.JSONDecodeError:
+            f.seek(0)
+            content = f.read()
+            pseudo_content = "[" + content.strip().rstrip(",") + "]"
+            try:
+                data = json.loads(pseudo_content)
+                records = data if isinstance(data, list) else [data]
+                return records
+            except json.JSONDecodeError:
+                try:
+                    fixed_content = pseudo_content.replace('\\"', '\\\\"')
+                    data = json.loads(fixed_content)
+                    records = data if isinstance(data, list) else [data]
+                    return records
+                except json.JSONDecodeError:
+                    pass
+
+            # Fallback to JSONL
             f.seek(0)
             for line in f:
                 line = line.strip()
