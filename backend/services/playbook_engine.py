@@ -49,6 +49,10 @@ class PlaybookState(TypedDict):
     grounding_report: dict          # ← NEW: grounding agent output
     error: str
     final_playbook: dict
+    current_invalid_json: str
+    current_json_error: str
+    json_retry_count: int
+    target_node: str
 
 
 # ── Reference Example ────────────────────────────────────────────────────────
@@ -318,35 +322,42 @@ def synthesize(state: PlaybookState) -> dict:
     if "error" in state and state["error"]:
         return state
 
-    mitre_summary = []
-    for tech in state["mitre_context"]:
-        desc = tech.get("description", "No description available.")
-        mitre_summary.append({
-            "id": tech.get("technique_id", "unknown"),
-            "name": tech.get("name", "Unknown Technique"),
-            "description": (desc[:500] + "...") if len(desc) > 500 else desc
-        })
+    if state.get("current_invalid_json"):
+        raw_text = state["current_invalid_json"]
+    else:
+        mitre_summary = []
+        for tech in state["mitre_context"]:
+            desc = tech.get("description", "No description available.")
+            mitre_summary.append({
+                "id": tech.get("technique_id", "unknown"),
+                "name": tech.get("name", "Unknown Technique"),
+                "description": (desc[:500] + "...") if len(desc) > 500 else desc
+            })
+            
+        sampled_events = state["events"][:25]
         
-    sampled_events = state["events"][:25]
-    
-    prompt_data = {
-        "cluster_ids": state["cluster_ids"],
-        "classifications": state["classifications"],
-        "mitre_techniques": mitre_summary,
-        "sample_logs": sampled_events,
-    }
+        prompt_data = {
+            "cluster_ids": state["cluster_ids"],
+            "classifications": state["classifications"],
+            "mitre_techniques": mitre_summary,
+            "sample_logs": sampled_events,
+        }
+
+        try:
+            response = litellm.completion(
+                model=LLM_MODEL,
+                base_url=LLM_BASE_URL,
+                messages=[
+                    {"role": "system", "content": SYNTHESIS_PROMPT},
+                    {"role": "user", "content": json.dumps(prompt_data, default=str)},
+                ],
+                temperature=0,
+            )
+            raw_text = response.choices[0].message.content
+        except Exception as e:
+            return {"error": f"Synthesis node failed: {str(e)}"}
 
     try:
-        response = litellm.completion(
-            model=LLM_MODEL,
-            base_url=LLM_BASE_URL,
-            messages=[
-                {"role": "system", "content": SYNTHESIS_PROMPT},
-                {"role": "user", "content": json.dumps(prompt_data, default=str)},
-            ],
-            temperature=0,
-        )
-        raw_text = response.choices[0].message.content
         result = _extract_json_from_text(raw_text)
         
         return {
@@ -355,6 +366,16 @@ def synthesize(state: PlaybookState) -> dict:
             "mitre_chain": result.get("mitreChain", result.get("mitre_chain", [])),
             "affected_entities": result.get("affectedEntities", result.get("affected_entities", [])),
             "iocs": result.get("iocs", []),
+            "current_invalid_json": "",
+            "current_json_error": "",
+            "json_retry_count": 0,
+            "target_node": ""
+        }
+    except ValueError as ve:
+        return {
+            "current_invalid_json": raw_text,
+            "current_json_error": str(ve),
+            "target_node": "synthesize"
         }
     except Exception as e:
         return {"error": f"Synthesis node failed: {str(e)}"}
@@ -393,47 +414,64 @@ def plan_response(state: PlaybookState) -> dict:
     if "error" in state and state["error"]:
         return state
 
-    all_mitigations = []
-    for tech in (state.get("mitre_context") or []):
-        tid = tech.get("technique_id", "unknown")
-        mitigations = tech.get("mitigations", [])
-        detections = tech.get("detections", [])
-        
-        all_mitigations.append({
-            "technique_id": tid,
-            "name": tech["name"],
-            "official_mitigations": mitigations,
-            "official_detections": detections,
-            "url": get_technique_url(tid)
-        })
+    if state.get("current_invalid_json"):
+        raw_text = state["current_invalid_json"]
+    else:
+        all_mitigations = []
+        for tech in (state.get("mitre_context") or []):
+            tid = tech.get("technique_id", "unknown")
+            mitigations = tech.get("mitigations", [])
+            detections = tech.get("detections", [])
+            
+            all_mitigations.append({
+                "technique_id": tid,
+                "name": tech["name"],
+                "official_mitigations": mitigations,
+                "official_detections": detections,
+                "url": get_technique_url(tid)
+            })
 
-    # Pass real log IDs to constrain the model's evidence citations
-    real_log_ids = [e.get("_id", "") for e in state["events"] if e.get("_id")]
-        
-    prompt_data = {
-        "cluster_ids": state.get("cluster_ids", []),
-        "available_log_ids": real_log_ids[:50],   # cap to keep prompt size reasonable
-        "executive_summary": state.get("executive_summary", ""),
-        "affected_entities": state.get("affected_entities", []),
-        "iocs": state.get("iocs", []),
-        "mitigations": all_mitigations
-    }
+        # Pass real log IDs to constrain the model's evidence citations
+        real_log_ids = [e.get("_id", "") for e in state["events"] if e.get("_id")]
+            
+        prompt_data = {
+            "cluster_ids": state.get("cluster_ids", []),
+            "available_log_ids": real_log_ids[:50],   # cap to keep prompt size reasonable
+            "executive_summary": state.get("executive_summary", ""),
+            "affected_entities": state.get("affected_entities", []),
+            "iocs": state.get("iocs", []),
+            "mitigations": all_mitigations
+        }
+
+        try:
+            response = litellm.completion(
+                model=LLM_MODEL,
+                base_url=LLM_BASE_URL,
+                messages=[
+                    {"role": "system", "content": RESPONSE_PLANNING_PROMPT},
+                    {"role": "user", "content": json.dumps(prompt_data, indent=2)},
+                ],
+                temperature=0,
+            )
+            raw_text = response.choices[0].message.content
+        except Exception as e:
+            return {"error": f"Planning node failed: {str(e)}"}
 
     try:
-        response = litellm.completion(
-            model=LLM_MODEL,
-            base_url=LLM_BASE_URL,
-            messages=[
-                {"role": "system", "content": RESPONSE_PLANNING_PROMPT},
-                {"role": "user", "content": json.dumps(prompt_data, indent=2)},
-            ],
-            temperature=0,
-        )
-        raw_text = response.choices[0].message.content
         result = _extract_json_from_text(raw_text)
         
         return {
-            "remediation_steps": result.get("remediation_steps", result.get("remediationSteps", []))
+            "remediation_steps": result.get("remediation_steps", result.get("remediationSteps", [])),
+            "current_invalid_json": "",
+            "current_json_error": "",
+            "json_retry_count": 0,
+            "target_node": ""
+        }
+    except ValueError as ve:
+        return {
+            "current_invalid_json": raw_text,
+            "current_json_error": str(ve),
+            "target_node": "plan_response"
         }
     except Exception as e:
         return {"error": f"Planning node failed: {str(e)}"}
@@ -544,35 +582,43 @@ def correct_with_grounding(state: PlaybookState) -> dict:
         print("[GROUNDING] No hallucinations found — skipping correction pass.")
         return {}
 
-    print(f"[GROUNDING] Correcting {len(hallucinations)} hallucinated ID(s) via LLM...")
+    if state.get("current_invalid_json"):
+        raw_text = state["current_invalid_json"]
+    else:
+        print(f"[GROUNDING] Correcting {len(hallucinations)} hallucinated ID(s) via LLM...")
 
-    valid_ids = (
-        grounding_report.get("valid_log_ids", []) +
-        grounding_report.get("valid_cluster_ids", [])
-    )
+        valid_ids = (
+            grounding_report.get("valid_log_ids", []) +
+            grounding_report.get("valid_cluster_ids", [])
+        )
 
-    original_data = json.dumps({
-        "iocs": state.get("iocs", []),
-        "remediationSteps": state.get("remediation_steps", []),
-    }, indent=2)
+        original_data = json.dumps({
+            "iocs": state.get("iocs", []),
+            "remediationSteps": state.get("remediation_steps", []),
+        }, indent=2)
 
-    filled_prompt = CORRECTION_PROMPT.format(
-        hallucinations=json.dumps(hallucinations, indent=2),
-        valid_ids=json.dumps(valid_ids[:60], indent=2),
-        original_data=original_data,
-    )
+        filled_prompt = CORRECTION_PROMPT.format(
+            hallucinations=json.dumps(hallucinations, indent=2),
+            valid_ids=json.dumps(valid_ids[:60], indent=2),
+            original_data=original_data,
+        )
+
+        try:
+            response = litellm.completion(
+                model=LLM_MODEL,
+                base_url=LLM_BASE_URL,
+                messages=[
+                    {"role": "system", "content": filled_prompt},
+                    {"role": "user", "content": "Please provide the corrected JSON now."},
+                ],
+                temperature=0,
+            )
+            raw_text = response.choices[0].message.content
+        except Exception as e:
+            print(f"[GROUNDING] Correction node failed: {e} — using original (uncorrected) output.")
+            return {}   # Graceful degradation: keep existing state
 
     try:
-        response = litellm.completion(
-            model=LLM_MODEL,
-            base_url=LLM_BASE_URL,
-            messages=[
-                {"role": "system", "content": filled_prompt},
-                {"role": "user", "content": "Please provide the corrected JSON now."},
-            ],
-            temperature=0,
-        )
-        raw_text = response.choices[0].message.content
         result = _extract_json_from_text(raw_text)
 
         corrected_iocs = result.get("iocs", state.get("iocs", []))
@@ -583,10 +629,62 @@ def correct_with_grounding(state: PlaybookState) -> dict:
         return {
             "iocs": corrected_iocs,
             "remediation_steps": corrected_steps,
+            "current_invalid_json": "",
+            "current_json_error": "",
+            "json_retry_count": 0,
+            "target_node": ""
+        }
+    except ValueError as ve:
+        return {
+            "current_invalid_json": raw_text,
+            "current_json_error": str(ve),
+            "target_node": "correct_with_grounding"
         }
     except Exception as e:
         print(f"[GROUNDING] Correction node failed: {e} — using original (uncorrected) output.")
         return {}   # Graceful degradation: keep existing state
+
+
+# ── Node X: Fix JSON Format ──────────────────────────────────────────────────
+
+FIX_JSON_PROMPT = """You are a JSON repair assistant. 
+A previous LLM generation produced malformed JSON that failed to parse.
+Your task is to fix the formatting errors and output ONLY valid JSON.
+
+Error encountered:
+{error}
+
+Malformed JSON/Text:
+{raw_text}
+
+Output ONLY valid JSON. Do not include markdown fences, code blocks, or explanatory text.
+"""
+
+def fix_json_format(state: PlaybookState) -> dict:
+    retry_count = state.get("json_retry_count", 0)
+    if retry_count >= 3:
+        return {"error": f"Failed to fix JSON after 3 attempts. Last error: {state.get('current_json_error')}"}
+        
+    raw_text = state.get("current_invalid_json", "")
+    err = state.get("current_json_error", "")
+    
+    print(f"  [fix_json_format] Fixing JSON for {state.get('target_node')} (Attempt {retry_count + 1})")
+    prompt = FIX_JSON_PROMPT.format(error=err, raw_text=raw_text)
+    
+    try:
+        response = litellm.completion(
+            model=LLM_MODEL,
+            base_url=LLM_BASE_URL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0,
+        )
+        new_raw = response.choices[0].message.content
+        return {
+            "current_invalid_json": new_raw,
+            "json_retry_count": retry_count + 1
+        }
+    except Exception as e:
+        return {"error": f"JSON fix node failed: {str(e)}"}
 
 
 # ── Node 6: Assemble ────────────────────────────────────────────────────────
@@ -618,6 +716,16 @@ def assemble(state: PlaybookState) -> dict:
 
 # ── Graph Construction ───────────────────────────────────────────────────────
 
+def check_json_node(state: PlaybookState) -> str:
+    if state.get("error"):
+        return "ok"
+    if state.get("current_json_error"): 
+        return "fix"
+    return "ok"
+
+def check_fix(state: PlaybookState) -> str:
+    return state.get("target_node", "assemble")
+
 def build_playbook_graph():
     workflow = StateGraph(PlaybookState)
     workflow.add_node("gather_context", gather_context)
@@ -625,14 +733,26 @@ def build_playbook_graph():
     workflow.add_node("plan_response", plan_response)
     workflow.add_node("ground_and_verify", ground_and_verify)
     workflow.add_node("correct_with_grounding", correct_with_grounding)
+    workflow.add_node("fix_json_format", fix_json_format)
     workflow.add_node("assemble", assemble)
 
     workflow.add_edge(START, "gather_context")
     workflow.add_edge("gather_context", "synthesize")
-    workflow.add_edge("synthesize", "plan_response")
-    workflow.add_edge("plan_response", "ground_and_verify")
+    
+    workflow.add_conditional_edges("synthesize", check_json_node, {"fix": "fix_json_format", "ok": "plan_response"})
+    workflow.add_conditional_edges("plan_response", check_json_node, {"fix": "fix_json_format", "ok": "ground_and_verify"})
+    
     workflow.add_edge("ground_and_verify", "correct_with_grounding")
-    workflow.add_edge("correct_with_grounding", "assemble")
+    
+    workflow.add_conditional_edges("correct_with_grounding", check_json_node, {"fix": "fix_json_format", "ok": "assemble"})
+    
+    workflow.add_conditional_edges("fix_json_format", check_fix, {
+        "synthesize": "synthesize",
+        "plan_response": "plan_response",
+        "correct_with_grounding": "correct_with_grounding",
+        "assemble": "assemble"
+    })
+
     workflow.add_edge("assemble", END)
 
     return workflow.compile()
@@ -706,18 +826,34 @@ async def generate_playbook_stream(cluster_ids: List[str]) -> AsyncGenerator[dic
 
         try:
             fn = node_fns[stage]
-            updates = fn(state)   # each node returns a partial state dict
-            if updates:
-                state = {**state, **updates}
+            
+            # Loop for JSON fixing during streaming
+            while True:
+                updates = fn(state)   # each node returns a partial state dict
+                if updates:
+                    state = {**state, **updates}
 
-            # Check for errors set by nodes
-            if state.get("error"):
-                yield {
-                    "step": stage,
-                    "status": "error",
-                    "detail": state["error"]
-                }
-                return
+                # Check for errors set by nodes
+                if state.get("error"):
+                    yield {
+                        "step": stage,
+                        "status": "error",
+                        "detail": state["error"]
+                    }
+                    return
+
+                # Check if JSON fix is needed
+                if state.get("current_json_error"):
+                    yield {"step": "fix_json_format", "status": "running", "detail": "Fixing LLM JSON output format..."}
+                    updates = fix_json_format(state)
+                    if updates:
+                        state = {**state, **updates}
+                    if state.get("error"):
+                        yield {"step": stage, "status": "error", "detail": state["error"]}
+                        return
+                    # Loop back to `fn(state)` with corrected payload
+                else:
+                    break # Success, proceed to next stage
 
             # For ground_and_verify, surface hallucination count in the detail
             if stage == "ground_and_verify":
@@ -761,6 +897,10 @@ def _build_initial_state(cluster_ids: List[str]) -> PlaybookState:
         "grounding_report": {},
         "error": "",
         "final_playbook": {},
+        "current_invalid_json": "",
+        "current_json_error": "",
+        "json_retry_count": 0,
+        "target_node": ""
     }
 
 
@@ -852,12 +992,22 @@ def generate_playbook_direct(events: list[dict], classifications: list[dict], mi
     workflow.add_node("gather_context", gather_context_direct)
     workflow.add_node("synthesize", synthesize)
     workflow.add_node("plan_response", plan_response)
+    workflow.add_node("fix_json_format", fix_json_format)
     workflow.add_node("assemble", assemble)
 
     workflow.add_edge(START, "gather_context")
     workflow.add_edge("gather_context", "synthesize")
-    workflow.add_edge("synthesize", "plan_response")
-    workflow.add_edge("plan_response", "assemble")
+    
+    workflow.add_conditional_edges("synthesize", check_json_node, {"fix": "fix_json_format", "ok": "plan_response"})
+    workflow.add_conditional_edges("plan_response", check_json_node, {"fix": "fix_json_format", "ok": "assemble"})
+    
+    workflow.add_conditional_edges("fix_json_format", check_fix, {
+        "synthesize": "synthesize",
+        "plan_response": "plan_response",
+        "correct_with_grounding": "assemble", # fallback just in case
+        "assemble": "assemble"
+    })
+
     workflow.add_edge("assemble", END)
 
     app = workflow.compile()
@@ -877,6 +1027,10 @@ def generate_playbook_direct(events: list[dict], classifications: list[dict], mi
         "grounding_report": {},
         "error": "",
         "final_playbook": {},
+        "current_invalid_json": "",
+        "current_json_error": "",
+        "json_retry_count": 0,
+        "target_node": ""
     }
 
 
