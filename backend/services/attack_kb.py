@@ -216,10 +216,10 @@ def get_d3fend_mappings(technique_id: str) -> list[dict]:
     Returns a list of defensive techniques with their tactics and URLs.
     """
     conn = get_connection()
+    # Check if the table exists first to avoid errors if seeding wasn't run
     table_check = conn.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='d3fend_mappings'"
     ).fetchone()
-
     if not table_check:
         return []
 
@@ -312,6 +312,7 @@ def get_detections_for_technique(technique_id: str) -> list[dict]:
 
 def get_technique_url(technique_id: str) -> str:
     """Construct the MITRE ATT&CK URL for a technique ID."""
+    # Sub-techniques: T1059.001 -> techniques/T1059/001
     if "." in technique_id:
         parts = technique_id.split(".")
         return f"https://attack.mitre.org/techniques/{parts[0]}/{parts[1]}"

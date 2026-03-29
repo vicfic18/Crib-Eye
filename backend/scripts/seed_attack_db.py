@@ -114,9 +114,36 @@ CREATE TABLE IF NOT EXISTS cluster_mappings (
     FOREIGN KEY (technique_id) REFERENCES techniques(technique_id)
 );
 
+CREATE TABLE IF NOT EXISTS mitigations (
+    mitigation_id  TEXT PRIMARY KEY,     -- e.g. M1031
+    name           TEXT NOT NULL,
+    description    TEXT,
+    url            TEXT                  -- https://attack.mitre.org/mitigations/M1031
+);
+
+CREATE TABLE IF NOT EXISTS technique_mitigations (
+    technique_id   TEXT NOT NULL,
+    mitigation_id  TEXT NOT NULL,
+    description    TEXT,                 -- technique-specific guidance from relationship
+    PRIMARY KEY (technique_id, mitigation_id),
+    FOREIGN KEY (technique_id) REFERENCES techniques(technique_id),
+    FOREIGN KEY (mitigation_id) REFERENCES mitigations(mitigation_id)
+);
+
+CREATE TABLE IF NOT EXISTS technique_detections (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    technique_id   TEXT NOT NULL,
+    detection_name TEXT,
+    description    TEXT,
+    FOREIGN KEY (technique_id) REFERENCES techniques(technique_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_keywords_technique ON technique_keywords(technique_id);
 CREATE INDEX IF NOT EXISTS idx_keywords_keyword ON technique_keywords(keyword);
 CREATE INDEX IF NOT EXISTS idx_mappings_cluster ON cluster_mappings(cluster_id);
+CREATE INDEX IF NOT EXISTS idx_tech_mitigations_tech ON technique_mitigations(technique_id);
+CREATE INDEX IF NOT EXISTS idx_tech_mitigations_mit ON technique_mitigations(mitigation_id);
+CREATE INDEX IF NOT EXISTS idx_tech_detections_tech ON technique_detections(technique_id);
 """
 
 
@@ -298,6 +325,102 @@ def parse_techniques(stix_data: dict) -> list[dict]:
     return techniques
 
 
+def parse_mitigations(stix_data: dict) -> list[dict]:
+    """Parse all course-of-action objects into mitigation records."""
+    mitigations = []
+    for obj in stix_data.get("objects", []):
+        if obj.get("type") != "course-of-action":
+            continue
+        if obj.get("revoked", False) or obj.get("x_mitre_deprecated", False):
+            continue
+
+        mid = None
+        url = ""
+        for ref in obj.get("external_references", []):
+            if ref.get("source_name") == "mitre-attack":
+                mid = ref.get("external_id")
+                url = ref.get("url", "")
+                break
+        if mid is None:
+            continue
+
+        mitigations.append({
+            "mitigation_id": mid,
+            "name": obj.get("name", ""),
+            "description": obj.get("description", ""),
+            "url": url,
+        })
+
+    return mitigations
+
+
+def parse_mitigation_relationships(stix_data: dict) -> tuple[list[dict], list[dict]]:
+    """
+    Parse 'mitigates' and 'detects' relationships from the STIX bundle.
+
+    Returns (mitigation_rels, detection_rels) where each entry maps a
+    source object to a target technique with a technique-specific description.
+    """
+    # Build lookup: STIX id -> external id for attack-patterns and course-of-actions
+    stix_to_tech: dict[str, str] = {}
+    stix_to_mit: dict[str, str] = {}
+    # Also cache detection-strategy names
+    stix_to_detect_name: dict[str, str] = {}
+
+    for obj in stix_data.get("objects", []):
+        if obj.get("revoked") or obj.get("x_mitre_deprecated"):
+            continue
+        otype = obj.get("type", "")
+        if otype == "attack-pattern":
+            for ref in obj.get("external_references", []):
+                if ref.get("source_name") == "mitre-attack":
+                    stix_to_tech[obj["id"]] = ref["external_id"]
+                    break
+        elif otype == "course-of-action":
+            for ref in obj.get("external_references", []):
+                if ref.get("source_name") == "mitre-attack":
+                    stix_to_mit[obj["id"]] = ref["external_id"]
+                    break
+        elif otype == "x-mitre-detection-strategy":
+            stix_to_detect_name[obj["id"]] = obj.get("name", "")
+
+    mitigation_rels: list[dict] = []
+    detection_rels: list[dict] = []
+
+    for obj in stix_data.get("objects", []):
+        if obj.get("type") != "relationship":
+            continue
+        if obj.get("revoked") or obj.get("x_mitre_deprecated"):
+            continue
+
+        rel_type = obj.get("relationship_type", "")
+        source_ref = obj.get("source_ref", "")
+        target_ref = obj.get("target_ref", "")
+        desc = obj.get("description", "")
+
+        if rel_type == "mitigates":
+            mid = stix_to_mit.get(source_ref)
+            tid = stix_to_tech.get(target_ref)
+            if mid and tid:
+                mitigation_rels.append({
+                    "technique_id": tid,
+                    "mitigation_id": mid,
+                    "description": desc,
+                })
+
+        elif rel_type == "detects":
+            tid = stix_to_tech.get(target_ref)
+            det_name = stix_to_detect_name.get(source_ref, "")
+            if tid:
+                detection_rels.append({
+                    "technique_id": tid,
+                    "detection_name": det_name,
+                    "description": desc,
+                })
+
+    return mitigation_rels, detection_rels
+
+
 # ── IDF-based keyword weight computation ─────────────────────────────────────
 
 def compute_idf_weights(techniques: list[dict]) -> dict[str, dict[str, float]]:
@@ -340,7 +463,13 @@ def compute_idf_weights(techniques: list[dict]) -> dict[str, dict[str, float]]:
 
 # ── Build and populate SQLite ────────────────────────────────────────────────
 
-def build_db(techniques: list[dict], idf_weights: dict[str, dict[str, float]]) -> None:
+def build_db(
+    techniques: list[dict],
+    idf_weights: dict[str, dict[str, float]],
+    mitigations: list[dict],
+    mitigation_rels: list[dict],
+    detection_rels: list[dict],
+) -> None:
     """Create and populate the attack.db SQLite database."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
@@ -402,22 +531,50 @@ def build_db(techniques: list[dict], idf_weights: dict[str, dict[str, float]]) -
                         )
                         break
 
+    # ── Insert mitigations ───────────────────────────────────────────────
+    for mit in mitigations:
+        cur.execute(
+            """INSERT OR REPLACE INTO mitigations
+               (mitigation_id, name, description, url)
+               VALUES (?, ?, ?, ?)""",
+            (mit["mitigation_id"], mit["name"], mit["description"], mit["url"]),
+        )
+
+    # ── Insert technique-mitigation relationships ────────────────────────
+    for rel in mitigation_rels:
+        cur.execute(
+            """INSERT OR REPLACE INTO technique_mitigations
+               (technique_id, mitigation_id, description)
+               VALUES (?, ?, ?)""",
+            (rel["technique_id"], rel["mitigation_id"], rel["description"]),
+        )
+
+    # ── Insert technique-detection relationships ─────────────────────────
+    for det in detection_rels:
+        cur.execute(
+            """INSERT INTO technique_detections
+               (technique_id, detection_name, description)
+               VALUES (?, ?, ?)""",
+            (det["technique_id"], det["detection_name"], det["description"]),
+        )
+
     conn.commit()
 
     # ── Summary ──────────────────────────────────────────────────────────
-    cur.execute("SELECT COUNT(*) FROM techniques")
-    n_tech = cur.fetchone()[0]
-    cur.execute("SELECT COUNT(*) FROM technique_keywords")
-    n_kw = cur.fetchone()[0]
-    cur.execute("SELECT COUNT(*) FROM technique_sequences")
-    n_seq = cur.fetchone()[0]
+    counts = {}
+    for table in ["techniques", "technique_keywords", "technique_sequences",
+                  "mitigations", "technique_mitigations", "technique_detections"]:
+        counts[table] = cur.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
     conn.close()
 
     print(f"  [seed] Database created at {DB_PATH}")
-    print(f"  [seed] {n_tech} techniques")
-    print(f"  [seed] {n_kw} keywords (IDF-weighted)")
-    print(f"  [seed] {n_seq} sequence bonuses")
+    print(f"  [seed] {counts['techniques']} techniques")
+    print(f"  [seed] {counts['technique_keywords']} keywords (IDF-weighted)")
+    print(f"  [seed] {counts['technique_sequences']} sequence bonuses")
+    print(f"  [seed] {counts['mitigations']} mitigations")
+    print(f"  [seed] {counts['technique_mitigations']} technique-mitigation mappings")
+    print(f"  [seed] {counts['technique_detections']} technique-detection mappings")
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
@@ -432,7 +589,14 @@ def main():
     idf_weights = compute_idf_weights(techniques)
     print(f"  [seed] Computed IDF weights for {len(idf_weights)} techniques")
 
-    build_db(techniques, idf_weights)
+    mitigations = parse_mitigations(stix_data)
+    print(f"  [seed] Parsed {len(mitigations)} mitigations from STIX bundle")
+
+    mitigation_rels, detection_rels = parse_mitigation_relationships(stix_data)
+    print(f"  [seed] Parsed {len(mitigation_rels)} mitigation relationships")
+    print(f"  [seed] Parsed {len(detection_rels)} detection relationships")
+
+    build_db(techniques, idf_weights, mitigations, mitigation_rels, detection_rels)
     print("  [seed] Done.")
 
 
