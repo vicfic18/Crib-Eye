@@ -4,133 +4,94 @@ import re
 from typing import Any
 from datetime import datetime, timezone
 import litellm
-from langchain_ollama import ChatOllama
-from langgraph.prebuilt import create_react_agent
 
 from services.small_corpus_models import CaseDraft, CandidateCase, Observation
-from services.attack_kb import get_technique
-from services.agent_classifier import (
-    search_techniques_by_keyword,
-    get_technique_details,
-    browse_techniques_by_tactic,
-    inspect_subtechniques,
-    _model_name,
-    OLLAMA_BASE_URL,
-    MAX_AGENT_STEPS
-)
 from llm_config import LLM_MODEL, LLM_MAX_RETRIES
 
-SYNTHESIS_SYSTEM_PROMPT = """You are a Senior SOC Analyst synthesizing a pre-analyzed incident case.
+CLUSTER_SYSTEM_PROMPT = """You are a Senior SOC Analyst. Your ONLY job is to organize and summarize a pre-analyzed incident case.
 
 You receive:
 1. A timeline of security observations (already extracted by automated detectors)
 2. The raw normalized events that support each observation
-3. Entity and IOC inventory
 
-Your job is SYNTHESIS, not DISCOVERY. The detectors have already identified what's suspicious.
-Do NOT invent new observations or claim events are suspicious unless they appear in the observations.
+Your job is GROUPING and NARRATION only. Do NOT perform threat classification or anomaly detection.
 
 Output ONLY valid JSON:
 {
-  "narrative": "...",
-  "key_findings": ["...", "..."],
-  "incident_label": "Business Email Compromise",
-  "candidate_techniques": [
-    {
-      "technique_id": "T1078",
-      "name": "Valid Accounts",
-      "tactic": "Initial Access",
-      "confidence": 0.92,
-      "evidence": ["LOG003"],
-      "explanation": "..."
-    }
-  ],
-  "affected_entities": ["user.name::finance_mgr"],
-  "iocs": [
-    {"type": "IP", "value": "193.168.0.50", "note": "...", "evidence": ["LOG003"]}
-  ],
-  "confidence": 0.88,
+  "narrative": "A concise narrative of what happened in chronological order, referencing specific log IDs",
+  "incident_label": "Short label like 'Business Email Compromise' or 'Lateral Movement Chain'",
   "timeline": [
-    {"timestamp": "...", "log_id": "LOG001", "action": "Normal sign-in from Pune", "risk": "benign", "reasoning": "Internal IP, known location"}
+    {"timestamp": "...", "log_id": "LOG001", "action": "Description of what happened", "actor": "user or process", "target": "target system or resource"}
   ]
 }
 
 Rules:
 - Reference ONLY event IDs that appear in the provided events
-- Use ONLY technique IDs from the MITRE ATT&CK knowledge base (use your tools if needed)
-- Every IOC must cite at least one event ID as evidence
 - The narrative must reference specific observations and log IDs
-- confidence is your overall confidence in the incident classification (0.0-1.0)
+- The timeline must cover ALL observations, ordered chronologically
+- Do NOT classify threats or assign MITRE techniques
+- Do NOT assess severity or confidence — just describe what happened
 """
 
-def _build_synthesis_agent():
-    llm = ChatOllama(
-        model=_model_name,
-        base_url=OLLAMA_BASE_URL,
-        temperature=0,
-    )
-    tools = [
-        search_techniques_by_keyword,
-        get_technique_details,
-        browse_techniques_by_tactic,
-        inspect_subtechniques,
-    ]
-    agent = create_react_agent(
-        model=llm,
-        tools=tools,
-        prompt=SYNTHESIS_SYSTEM_PROMPT,
-    )
-    return agent
+ANOMALY_SYSTEM_PROMPT = """You are a Senior SOC Analyst performing anomaly assessment on a pre-clustered incident case.
 
-_agent = None
-def _get_synthesis_agent():
-    global _agent
-    if _agent is None:
-        _agent = _build_synthesis_agent()
-    return _agent
+You receive:
+1. A narrative and timeline (already produced by a prior analysis step)
+2. The security observations extracted by automated detectors
+3. The raw normalized events
+
+Your job is to assess what is anomalous, identify IOCs, and determine affected entities.
+
+Output ONLY valid JSON:
+{
+  "key_findings": ["Finding 1 referencing LOG IDs", "Finding 2..."],
+  "affected_entities": ["user.name::finance_mgr", "host.name::DC-01"],
+  "iocs": [
+    {"type": "IP", "value": "193.168.0.50", "note": "Suspicious external IP used for login", "evidence": ["LOG003"]}
+  ],
+  "confidence": 0.88
+}
+
+Rules:
+- Reference ONLY event IDs that appear in the provided events
+- Every IOC must cite at least one event ID as evidence
+- confidence is your overall confidence that this cluster represents a real incident (0.0-1.0)
+- affected_entities should use the format "field::value" (e.g. "user.name::admin", "source.ip::10.0.0.1")
+- Do NOT classify threats or assign MITRE techniques — that is handled separately
+"""
 
 def _extract_json_from_text(text: str) -> dict:
     match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
     if match:
         return json.loads(match.group(1))
-    
+
     match = re.search(r"\{.*\"narrative\".*\}", text, re.DOTALL)
     if match:
         return json.loads(match.group(0))
-    
+
     return json.loads(text)
 
-def _parse_draft_from_messages(messages: list) -> str:
-    for msg in reversed(messages):
-        content = msg.content if hasattr(msg, "content") else ""
-        if not content:
-            continue
-        if "narrative" in content and "candidate_techniques" in content:
-            return content
-    return ""
-
-def synthesize_case(case: CandidateCase, all_events: list[dict]) -> CaseDraft:
-    agent = _get_synthesis_agent()
-    
-    # Build event lookup using the same extraction helper as observation_extractors
+def cluster_case(case: CandidateCase, all_events: list[dict]) -> dict:
+    """
+    LLM Step 1: Cluster/narrate a case. Returns dict with narrative, incident_label, timeline.
+    """
     from services.observation_extractors import extract_event_id
+
     events_by_id = {}
     for ev in all_events:
         eid = extract_event_id(ev)
         if eid:
             events_by_id[eid] = ev
 
-    case_events_details = []
-    for eid in case.event_ids:
-        if eid in events_by_id:
-            case_events_details.append(events_by_id[eid])
-    
-    # If no case events matched by ID, just use all events (safety fallback)
-    if not case_events_details:
-        case_events_details = all_events
+    case_events = [events_by_id[eid] for eid in case.event_ids if eid in events_by_id]
+    if not case_events:
+        case_events = all_events
 
-    observations_txt = "\n".join([f"- [{o.time_from}] {o.type} (severity: {o.severity}): {o.summary} (Logs: {o.event_ids})" for o in case.observations])
-    events_txt = json.dumps(case_events_details, indent=2, default=str)[:8000]
+    observations_txt = "\n".join(
+        [f"- [{o.time_from}] {o.type} (severity: {o.severity}): {o.summary} (Logs: {o.event_ids})"
+         for o in case.observations]
+    )
+    events_txt = json.dumps(case_events, indent=2, default=str)[:8000]
 
     user_prompt = f"""=== OBSERVATIONS ===
 {observations_txt}
@@ -139,62 +100,115 @@ def synthesize_case(case: CandidateCase, all_events: list[dict]) -> CaseDraft:
 {events_txt}
 """
 
-    print(f"  [small_corpus_agent] Running synthesis agent for case {case.case_id}")
+    print(f"  [small_corpus_agent] Running clustering LLM for case {case.case_id}")
     try:
-        result = agent.invoke(
-            {"messages": [{"role": "user", "content": user_prompt}]},
-            config={"recursion_limit": MAX_AGENT_STEPS},
+        response = litellm.completion(
+            model=LLM_MODEL,
+            messages=[
+                {"role": "system", "content": CLUSTER_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            stream=False,
+            temperature=0.2,
+            timeout=600,
         )
-        raw_text = _parse_draft_from_messages(result["messages"])
-        if not raw_text:
-            raise ValueError("No valid JSON output found from agent.")
-            
+        raw_text = response.choices[0].message.content
         parsed = _extract_json_from_text(raw_text)
-        draft = CaseDraft(case_id=case.case_id, **parsed)
-        return draft
+        print(f"  [small_corpus_agent] Clustering complete for case {case.case_id}")
+        return {
+            "narrative": parsed.get("narrative", ""),
+            "incident_label": parsed.get("incident_label", "Suspicious Activity"),
+            "timeline": parsed.get("timeline", []),
+        }
     except Exception as exc:
-        print(f"  [small_corpus_agent] Agent synthesis failed: {exc}")
-        # Return fallback draft
-        return CaseDraft(
-            case_id=case.case_id,
-            narrative=f"Suspicious activity detected across {len(case.observation_ids)} observations.",
-            key_findings=[o.summary for o in case.observations],
-            incident_label="Suspicious Activity",
-            candidate_techniques=[],
-            affected_entities=case.entity_ids,
-            iocs=[],
-            confidence=0.5,
-            timeline=[]
+        print(f"  [small_corpus_agent] Clustering LLM failed: {exc}")
+        return {
+            "narrative": f"Suspicious activity detected across {len(case.observation_ids)} observations.",
+            "incident_label": "Suspicious Activity",
+            "timeline": [],
+        }
+
+def detect_anomalies(case: CandidateCase, cluster_output: dict, all_events: list[dict]) -> dict:
+    """
+    LLM Step 2: Anomaly detection on a clustered case.
+    Returns dict with key_findings, affected_entities, iocs, confidence.
+    """
+    from services.observation_extractors import extract_event_id
+
+    events_by_id = {}
+    for ev in all_events:
+        eid = extract_event_id(ev)
+        if eid:
+            events_by_id[eid] = ev
+
+    case_events = [events_by_id[eid] for eid in case.event_ids if eid in events_by_id]
+    if not case_events:
+        case_events = all_events
+
+    observations_txt = "\n".join(
+        [f"- [{o.time_from}] {o.type} (severity: {o.severity}): {o.summary} (Logs: {o.event_ids})"
+         for o in case.observations]
+    )
+    events_txt = json.dumps(case_events, indent=2, default=str)[:6000]
+
+    user_prompt = f"""=== CLUSTER NARRATIVE ===
+{cluster_output['narrative']}
+
+=== INCIDENT LABEL ===
+{cluster_output['incident_label']}
+
+=== TIMELINE ===
+{json.dumps(cluster_output['timeline'], indent=2, default=str)[:2000]}
+
+=== OBSERVATIONS ===
+{observations_txt}
+
+=== RAW EVENTS (JSON) ===
+{events_txt}
+"""
+
+    print(f"  [small_corpus_agent] Running anomaly detection LLM for case {case.case_id}")
+    try:
+        response = litellm.completion(
+            model=LLM_MODEL,
+            messages=[
+                {"role": "system", "content": ANOMALY_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+            stream=False,
+            temperature=0.2,
+            timeout=600,
         )
+        raw_text = response.choices[0].message.content
+        parsed = _extract_json_from_text(raw_text)
+        print(f"  [small_corpus_agent] Anomaly detection complete for case {case.case_id}")
+        return {
+            "key_findings": parsed.get("key_findings", []),
+            "affected_entities": parsed.get("affected_entities", case.entity_ids),
+            "iocs": parsed.get("iocs", []),
+            "confidence": float(parsed.get("confidence", 0.5)),
+        }
+    except Exception as exc:
+        print(f"  [small_corpus_agent] Anomaly detection LLM failed: {exc}")
+        return {
+            "key_findings": [o.summary for o in case.observations],
+            "affected_entities": case.entity_ids,
+            "iocs": [],
+            "confidence": 0.5,
+        }
 
 def validate_draft(draft: CaseDraft, valid_event_ids: set[str]) -> CaseDraft:
-    # 1. Strip any cited event_id not in valid_event_ids
+    """Validate IOC evidence references against known event IDs."""
     for ioc in draft.iocs:
         if "evidence" in ioc:
             ioc["evidence"] = [e for e in ioc["evidence"] if e in valid_event_ids]
-    
-    for tech in draft.candidate_techniques:
-        if "evidence" in tech:
-            tech["evidence"] = [e for e in tech["evidence"] if e in valid_event_ids]
-            
-    # 2. Validate MITRE technique IDs
-    validated_techniques = []
-    for tech in draft.candidate_techniques:
-        tid = tech.get("technique_id", "").strip()
-        kb_tech = get_technique(tid)
-        if kb_tech:
-            tech["name"] = kb_tech["name"]
-            tech["tactic"] = kb_tech["tactics"][0] if kb_tech["tactics"] else "Unknown"
-            validated_techniques.append(tech)
-            
-    draft.candidate_techniques = validated_techniques
     return draft
 
 def llm_extract_observations(events: list[dict], existing_observations: list[Observation]) -> list[Observation]:
     """Fallback: LLM analyzes remaining events to find missed patterns."""
     user_prompt = "Review the following events and extract ONLY genuinely suspicious observations.\n"
     user_prompt += json.dumps(events[:50], indent=2, default=str)[:6000]
-    
+
     messages = [
         {"role": "system", "content": (
             "You are a conservative cyber security analyst. You are reviewing events that automated "
@@ -256,5 +270,5 @@ def llm_extract_observations(events: list[dict], existing_observations: list[Obs
             return new_obs
     except Exception as e:
         print(f"  [small_corpus_agent] LLM fallback extraction failed: {e}")
-        
+
     return []
