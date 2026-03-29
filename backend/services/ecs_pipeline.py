@@ -20,10 +20,7 @@ from services.ecs_prompt import SYSTEM_PROMPT, build_mapping_user_prompt
 
 # Configuration
 
-OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "ollama_chat/gpt-oss:120b-cloud")
-# OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "ollama_chat/qwen2.5-coder:14b") # worse performing
-LLM_MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "3"))
+from llm_config import LLM_MODEL, LLM_MAX_RETRIES
 
 ES_HOST = os.environ.get("ES_HOST", "http://localhost:9200")
 ES_INDEX = os.environ.get("ES_INDEX", "ecs-logs")
@@ -42,8 +39,30 @@ def sniff_log_format(sample_lines):
     if not lines:
         return "UNKNOWN"
 
+    sample_text = "\n".join(lines)
+
+    # 1. Try parsing full sample as JSON
+    try:
+        json.loads(sample_text)
+        return "JSON"
+    except json.JSONDecodeError:
+        pass
+
+    # 2. Check for pseudo-JSON arrays (comma separated objects without [])
+    try:
+        json.loads("[" + sample_text.strip().rstrip(",") + "]")
+        return "JSON"
+    except json.JSONDecodeError:
+        pass
+
+    # 3. Quick heuristic: starts with { or [
+    first_char = next((c for c in sample_text if c.strip()), "")
+    if first_char in ("{", "["):
+        return "JSON"
+
+    # 4. JSONL fallback
     json_valid = sum(1 for line in lines if _is_valid_json(line))
-    if json_valid / len(lines) >= 0.8:
+    if len(lines) > 0 and json_valid / len(lines) >= 0.8:
         return "JSON"
 
     if any(
@@ -53,7 +72,6 @@ def sniff_log_format(sample_lines):
         return "XML"
 
     try:
-        sample_text = "\n".join(lines)
         if csv.Sniffer().sniff(sample_text).delimiter in [",", "\t", "|"]:
             return "CSV"
     except csv.Error:
@@ -61,7 +79,7 @@ def sniff_log_format(sample_lines):
 
     kvp_pattern = re.compile(r'([\w\.-]+)=("[^"]*"|\'[^\']*\'|[^\s,]+)')
     kvp_valid = sum(1 for line in lines if len(kvp_pattern.findall(line)) >= 3)
-    if kvp_valid / len(lines) >= 0.8:
+    if len(lines) > 0 and kvp_valid / len(lines) >= 0.8:
         return "KVP"
 
     return "UNSTRUCTURED"
@@ -76,19 +94,37 @@ def _is_valid_json(line):
 
 
 def parse_json_content(content: str) -> list[dict]:
-    """Parse JSON/JSONL content into records."""
-    records = []
+    """Parse JSON/JSONL/pseudo-JSON content into records."""
+    # 1. Standard JSON Array or Object
     try:
         data = json.loads(content)
-        records = data if isinstance(data, list) else [data]
+        return data if isinstance(data, list) else [data]
     except json.JSONDecodeError:
-        for line in content.strip().split("\n"):
-            line = line.strip()
-            if line:
-                try:
-                    records.append(json.loads(line))
-                except json.JSONDecodeError:
-                    continue
+        pass
+
+    # 2. Pseudo-JSON Array (comma separated objects without [])
+    pseudo_content = "[" + content.strip().rstrip(",") + "]"
+    try:
+        data = json.loads(pseudo_content)
+        return data if isinstance(data, list) else [data]
+    except json.JSONDecodeError:
+        try:
+            # Fallback for logs that have literal unescaped quotes preceded by escaped backslashes (e.g. \\")
+            fixed_content = pseudo_content.replace('\\"', '\\\\"')
+            data = json.loads(fixed_content)
+            return data if isinstance(data, list) else [data]
+        except json.JSONDecodeError:
+            pass
+
+    # 3. JSONL Breakout
+    records = []
+    for line in content.strip().split("\n"):
+        line = line.strip()
+        if line:
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
     return records
 
 
@@ -190,6 +226,20 @@ def extract_data(state: PipelineState) -> dict:
 
 
 # Node 2: generate_signature
+
+
+def _build_unified_schema(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """
+    Merge all records into a single schema dict that contains every key
+    seen across all records. Preserves type info from the first non-None
+    value encountered for each key.
+    """
+    unified: dict[str, Any] = {}
+    for record in records:
+        for key, value in record.items():
+            if key not in unified:
+                unified[key] = value
+    return unified
 
 
 def generate_signature(state: PipelineState) -> dict:
@@ -466,7 +516,9 @@ def _is_ecs_compatible_event_type_value(value: Any) -> bool:
     return False
 
 
-def _normalize_mapping(sample_record: dict[str, Any], raw_mapping: dict) -> dict[str, Any]:
+def _normalize_mapping(
+    sample_record: dict[str, Any], raw_mapping: dict
+) -> dict[str, Any]:
     normalized: dict[str, Any] = {}
 
     for raw_key in sample_record:
@@ -563,16 +615,74 @@ def _normalize_mapping(sample_record: dict[str, Any], raw_mapping: dict) -> dict
 
 
 def _extract_json_from_text(text: str) -> dict:
-    text = re.sub(r"```(?:json)?", "", text).strip()
+    """
+    Extract a JSON object from LLM output with robust error recovery.
+
+    Handles common LLM JSON formatting mistakes (in order of attempt):
+    1. Direct parse after stripping markdown fences
+    2. Remove trailing commas before } or ] and strip // # comments
+    3. Replace single-quoted strings with double-quoted
+    4. Walk backwards to recover truncated output
+    """
+    # Strip markdown code fences
+    text = re.sub(r"```(?:json)?\s*", "", text).strip()
+    text = re.sub(r"```\s*$", "", text).strip()
+
     start = text.find("{")
-    end = text.rfind("}")
+    end   = text.rfind("}")
     if start == -1 or end == -1 or end <= start:
         raise ValueError("No JSON object found in LLM response.")
-    return json.loads(text[start : end + 1])
+
+    raw = text[start : end + 1]
+
+    def _attempt(s: str):
+        try:
+            return json.loads(s)
+        except json.JSONDecodeError:
+            return None
+
+    # Attempt 1: raw
+    if (result := _attempt(raw)) is not None:
+        return result
+
+    def _patch(s: str) -> str:
+        s = re.sub(r",\s*([}\]])", r"\1", s)          # trailing commas
+        s = re.sub(r"//[^\n]*", "", s)                  # // comments
+        s = re.sub(r"(?<![\"':#])#[^\n]*", "", s)      # # comments
+        s = s.replace(": True", ": true").replace(": False", ": false").replace(": None", ": null")
+        return s
+
+    # Attempt 2: patched
+    patched = _patch(raw)
+    if (result := _attempt(patched)) is not None:
+        return result
+
+    # Attempt 3: normalise single-quoted strings (common with small models)
+    single_fixed = re.sub(
+        r"'([^'\\]*(?:\\.[^'\\]*)*)'",
+        lambda m: '"' + m.group(1).replace('"', '\\"') + '"',
+        patched,
+    )
+    if (result := _attempt(single_fixed)) is not None:
+        return result
+
+    # Attempt 4: walk backwards to recover truncated output
+    for close_pos in range(len(raw) - 1, len(raw) // 2, -1):
+        if raw[close_pos] == "}":
+            candidate = _patch(raw[: close_pos + 1])
+            if (result := _attempt(candidate)) is not None:
+                print(f"  [json_recovery] Recovered JSON by truncating at pos {close_pos}")
+                return result
+
+    raise ValueError(
+        f"Could not parse JSON from LLM response after all recovery attempts. "
+        f"First 200 chars: {raw[:200]!r}"
+    )
 
 
 def llm_schema_mapper(state: PipelineState) -> dict:
-    sample_record = state["parsed_records"][0]
+
+    sample_record = _build_unified_schema(state["parsed_records"])
     user_prompt = build_mapping_user_prompt(sample_record)
 
     mapping: dict | None = None
@@ -580,11 +690,9 @@ def llm_schema_mapper(state: PipelineState) -> dict:
 
     for attempt in range(1, LLM_MAX_RETRIES + 1):
         try:
-            # Fix: Explicitly bypassing auth and adding a massive timeout for the 120B model
+            litellm._turn_on_debug()
             response = litellm.completion(
-                model=OLLAMA_MODEL,
-                api_base=OLLAMA_BASE_URL,
-                api_key="none",                # Aadit: This stops the 'unauthorized' error
+                model=LLM_MODEL,
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user_prompt},
@@ -592,8 +700,7 @@ def llm_schema_mapper(state: PipelineState) -> dict:
                 stream=False,
                 temperature=0,
                 # Essential for 120B models on local hardware
-                timeout=600,                   
-                custom_llm_provider="ollama"   
+                timeout=600,
             )
             raw_text = response.choices[0].message.content
             mapping = _normalize_mapping(
@@ -603,7 +710,9 @@ def llm_schema_mapper(state: PipelineState) -> dict:
             print(json.dumps(mapping, indent=2, sort_keys=True))
             break
         except (json.JSONDecodeError, ValueError) as exc:
-            print(f"  [llm_schema_mapper] Attempt {attempt} failed to parse JSON: {exc}")
+            print(
+                f"  [llm_schema_mapper] Attempt {attempt} failed to parse JSON: {exc}"
+            )
             last_error = exc
         except Exception as exc:
             # Catching the 'unauthorized' here specifically to debug if it persists
@@ -664,7 +773,9 @@ def transform_to_ecs(state: PipelineState) -> dict:
 
     mapping = state["current_mapping"]
     ecs_records: list[dict] = []
-    timestamp_source_keys = _rank_timestamp_source_keys(state["parsed_records"], mapping)
+    timestamp_source_keys = _rank_timestamp_source_keys(
+        state["parsed_records"], mapping
+    )
 
     for record in state["parsed_records"]:
         # 1. Map to flat dotted keys
@@ -706,7 +817,9 @@ def transform_to_ecs(state: PipelineState) -> dict:
                 break
 
         if timestamp_value is None:
-            timestamp_value = _normalize_timestamp_value(flat_ecs_record.get("@timestamp"))
+            timestamp_value = _normalize_timestamp_value(
+                flat_ecs_record.get("@timestamp")
+            )
 
         if timestamp_value is None:
             flat_ecs_record.pop("@timestamp", None)

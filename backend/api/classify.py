@@ -4,6 +4,9 @@ Threat Classification API
 FastAPI endpoints for classifying anomaly clusters against MITRE ATT&CK.
 """
 
+import asyncio
+import os
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -13,6 +16,9 @@ from services.threat_classifier import (
 )
 from services.ecs_pipeline import get_es_client
 
+MAX_CONCURRENT_CLASSIFICATIONS = int(
+    os.environ.get("MAX_CONCURRENT_CLASSIFICATIONS", "10")
+)
 
 router = APIRouter()
 
@@ -37,23 +43,28 @@ class DirectClassifyRequest(BaseModel):
 @router.post("/batch")
 async def classify_batch(req: BatchClassifyRequest):
     """
-    Classify multiple clusters by their IDs.
-    Returns a list of classification results.
+    Classify multiple clusters concurrently by their IDs.
+    Uses asyncio.gather with a semaphore to limit concurrency.
     """
-    results = []
-    for cid in req.cluster_ids:
-        try:
-            result = run_threat_classification(cluster_id=cid)
-            results.append(result)
-        except ConnectionError as e:
-            results.append({"cluster_id": cid, "success": False, "error": str(e)})
-        except Exception as e:
-            results.append({"cluster_id": cid, "success": False, "error": str(e)})
+    semaphore = asyncio.Semaphore(MAX_CONCURRENT_CLASSIFICATIONS)
+
+    async def classify_one(cid: str) -> dict:
+        async with semaphore:
+            try:
+                return await asyncio.to_thread(
+                    run_threat_classification, cluster_id=cid
+                )
+            except ConnectionError as e:
+                return {"cluster_id": cid, "success": False, "error": str(e)}
+            except Exception as e:
+                return {"cluster_id": cid, "success": False, "error": str(e)}
+
+    results = await asyncio.gather(*[classify_one(cid) for cid in req.cluster_ids])
 
     return {
         "total": len(results),
         "successful": sum(1 for r in results if r.get("success")),
-        "results": results,
+        "results": list(results),
     }
 
 

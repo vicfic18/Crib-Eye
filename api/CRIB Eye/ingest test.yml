@@ -11,7 +11,8 @@ http:
     data:
       - name: file
         type: file
-        value: []
+        value:
+          - /home/vicfic/prog/hacks/barclays/Crib-Eye/logs_corpus/structured/cloud/datasets/attack_techniques/T1078/aws_createaccesskey/aws_cloudtrail_events.json
   auth: inherit
 
 settings:

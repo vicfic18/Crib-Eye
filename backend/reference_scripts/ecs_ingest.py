@@ -38,9 +38,8 @@ from langgraph.graph import StateGraph, START, END
 
 # Configuration
 
-OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL    = os.environ.get("OLLAMA_MODEL",    "ollama_chat/gpt-oss:120b-cloud")
-LLM_MAX_RETRIES = 3
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from llm_config import LLM_MODEL, LLM_MAX_RETRIES
 
 ES_HOST  = os.environ.get("ES_HOST",  "http://localhost:9200")
 ES_INDEX = os.environ.get("ES_INDEX", "ecs-logs")
@@ -52,15 +51,36 @@ def sniff_log_format(sample_lines):
     if not lines:
         return 'UNKNOWN'
 
+    sample_text = '\n'.join(lines)
+
+    # 1. Try parsing full sample as JSON
+    try:
+        json.loads(sample_text)
+        return 'JSON'
+    except json.JSONDecodeError:
+        pass
+
+    # 2. Check for pseudo-JSON arrays (comma separated objects without [])
+    try:
+        json.loads("[" + sample_text.strip().rstrip(",") + "]")
+        return 'JSON'
+    except json.JSONDecodeError:
+        pass
+        
+    # 3. Quick heuristic: starts with { or [
+    first_char = next((c for c in sample_text if c.strip()), "")
+    if first_char in ("{", "["):
+        return 'JSON'
+
+    # 4. JSONL fallback
     json_valid = sum(1 for line in lines if _is_valid_json(line))
-    if json_valid / len(lines) >= 0.8:
+    if len(lines) > 0 and json_valid / len(lines) >= 0.8:
         return 'JSON'
 
     if any(line.startswith('<?xml') or '<Event' in line or '<syslog' in line for line in lines):
         return 'XML'
 
     try:
-        sample_text = '\n'.join(lines)
         if csv.Sniffer().sniff(sample_text).delimiter in [',', '\t', '|']:
             return 'CSV'
     except csv.Error:
@@ -68,7 +88,7 @@ def sniff_log_format(sample_lines):
 
     kvp_pattern = re.compile(r'([\w\.-]+)=("[^"]*"|\'[^\']*\'|[^\s,]+)')
     kvp_valid = sum(1 for line in lines if len(kvp_pattern.findall(line)) >= 3)
-    if kvp_valid / len(lines) >= 0.8:
+    if len(lines) > 0 and kvp_valid / len(lines) >= 0.8:
         return 'KVP'
 
     return 'UNSTRUCTURED'
@@ -83,20 +103,33 @@ def _is_valid_json(line):
 
 
 def parse_json(file_path):
-    records = []
     with open(file_path, 'r', encoding='utf-8') as f:
-        try:
-            data = json.load(f)
-            records = data if isinstance(data, list) else [data]
-        except json.JSONDecodeError:
-            f.seek(0)
-            for line in f:
-                line = line.strip()
-                if line:
-                    try:
-                        records.append(json.loads(line))
-                    except json.JSONDecodeError:
-                        continue
+        content = f.read()
+
+    # 1. Standard JSON Array or Object
+    try:
+        data = json.loads(content)
+        return data if isinstance(data, list) else [data]
+    except json.JSONDecodeError:
+        pass
+
+    # 2. Pseudo-JSON Array (comma separated objects without [])
+    pseudo_content = "[" + content.strip().rstrip(",") + "]"
+    try:
+        data = json.loads(pseudo_content)
+        return data if isinstance(data, list) else [data]
+    except json.JSONDecodeError:
+        pass
+
+    # 3. JSONL Breakout
+    records = []
+    for line in content.strip().split("\n"):
+        line = line.strip()
+        if line:
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
     return records
 
 
@@ -251,14 +284,14 @@ def llm_schema_mapper(state: PipelineState) -> dict:
         print(f"  [llm_schema_mapper] LLM call attempt {attempt}/{LLM_MAX_RETRIES}...")
         try:
             response = litellm.completion(
-                model       = OLLAMA_MODEL,
-                api_base    = OLLAMA_BASE_URL,
+                model       = LLM_MODEL,
                 messages    = [
                     {"role": "system", "content": _SYSTEM_PROMPT},
                     {"role": "user",   "content": user_prompt},
                 ],
                 stream      = False,
                 temperature = 0,
+                timeout     = 600,
             )
             raw_text = response.choices[0].message.content
             mapping  = _extract_json_from_text(raw_text)

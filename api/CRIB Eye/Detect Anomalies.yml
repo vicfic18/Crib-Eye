@@ -5,7 +5,13 @@ info:
 
 http:
   method: POST
-  url: /features/detect
+  url: http://localhost:8000/features/detect
+  body:
+    type: json
+    data: |-
+      {
+        "contamination": 0.1
+      }
   auth: inherit
 
 settings:

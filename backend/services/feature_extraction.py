@@ -146,14 +146,29 @@ def _safe_nested_get(doc: dict, dotted_key: str, default=None):
 
 def _resolve_entity(doc: dict) -> str:
     """
-    Determine the entity key for UEBA profiling.
-    Priority: user.name > user.email > source.ip > "unknown"
+    Determine the primary entity key for UEBA profiling.
+
+    Priority order (most to least specific):
+      user.name > user.email > host.name > source.ip > destination.ip > process.name
+
+    If none of the above are present, constructs a descriptive label from
+    event.provider + event.action rather than returning an opaque 'unknown'.
     """
-    for field in ("user.name", "user.email", "source.ip"):
+    for field in ("user.name", "user.email", "host.name", "source.ip", "destination.ip", "process.name"):
         value = _safe_nested_get(doc, field)
         if value:
             return f"{field}::{value}"
-    return "unknown::unknown"
+
+    # Build a descriptive fallback from event context
+    provider = _safe_nested_get(doc, "event.provider") or ""
+    action   = _safe_nested_get(doc, "event.action") or ""
+    outcome  = _safe_nested_get(doc, "event.outcome") or ""
+    label_parts = [p for p in (provider, action, outcome) if p]
+    if label_parts:
+        return f"event::{'_'.join(label_parts)}"
+
+    return "entity::unknown"
+
 
 
 def _parse_timestamp(ts_value) -> datetime | None:
