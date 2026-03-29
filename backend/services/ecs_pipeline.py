@@ -608,7 +608,74 @@ def _normalize_mapping(
     return normalized
 
 
- def llm_schema_mapper(state: PipelineState) -> dict:
+def _extract_json_from_text(text: str) -> dict:
+    """
+    Extract a JSON object from LLM output with robust error recovery.
+
+    Handles common LLM JSON formatting mistakes (in order of attempt):
+    1. Direct parse after stripping markdown fences
+    2. Remove trailing commas before } or ] and strip // # comments
+    3. Replace single-quoted strings with double-quoted
+    4. Walk backwards to recover truncated output
+    """
+    # Strip markdown code fences
+    text = re.sub(r"```(?:json)?\s*", "", text).strip()
+    text = re.sub(r"```\s*$", "", text).strip()
+
+    start = text.find("{")
+    end   = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        raise ValueError("No JSON object found in LLM response.")
+
+    raw = text[start : end + 1]
+
+    def _attempt(s: str):
+        try:
+            return json.loads(s)
+        except json.JSONDecodeError:
+            return None
+
+    # Attempt 1: raw
+    if (result := _attempt(raw)) is not None:
+        return result
+
+    def _patch(s: str) -> str:
+        s = re.sub(r",\s*([}\]])", r"\1", s)          # trailing commas
+        s = re.sub(r"//[^\n]*", "", s)                  # // comments
+        s = re.sub(r"(?<![\"':#])#[^\n]*", "", s)      # # comments
+        s = s.replace(": True", ": true").replace(": False", ": false").replace(": None", ": null")
+        return s
+
+    # Attempt 2: patched
+    patched = _patch(raw)
+    if (result := _attempt(patched)) is not None:
+        return result
+
+    # Attempt 3: normalise single-quoted strings (common with small models)
+    single_fixed = re.sub(
+        r"'([^'\\]*(?:\\.[^'\\]*)*)'",
+        lambda m: '"' + m.group(1).replace('"', '\\"') + '"',
+        patched,
+    )
+    if (result := _attempt(single_fixed)) is not None:
+        return result
+
+    # Attempt 4: walk backwards to recover truncated output
+    for close_pos in range(len(raw) - 1, len(raw) // 2, -1):
+        if raw[close_pos] == "}":
+            candidate = _patch(raw[: close_pos + 1])
+            if (result := _attempt(candidate)) is not None:
+                print(f"  [json_recovery] Recovered JSON by truncating at pos {close_pos}")
+                return result
+
+    raise ValueError(
+        f"Could not parse JSON from LLM response after all recovery attempts. "
+        f"First 200 chars: {raw[:200]!r}"
+    )
+
+
+def llm_schema_mapper(state: PipelineState) -> dict:
+
     sample_record = _build_unified_schema(state["parsed_records"])
     user_prompt = build_mapping_user_prompt(sample_record)
 
