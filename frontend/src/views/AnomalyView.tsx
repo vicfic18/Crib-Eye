@@ -78,6 +78,7 @@ interface ClusterCardData {
   label: string
   timeWindow: string
   entities: string[]
+  anomalyCount: number
   anomalyDetails: ClusterAnomalyInfo[]
   coherence: number
   temporal: number
@@ -126,6 +127,7 @@ function clusterToCardData(c: ClusterDoc, anomalies: AnomalyEntity[]): ClusterCa
       : `Cluster ${c.cluster_id.slice(0, 8)}`,
     timeWindow,
     entities: c.entity_ids,
+    anomalyCount: c.anomaly_ids.length,
     anomalyDetails,
     coherence: c.coherence_score,
     temporal: c.temporal_score,
@@ -194,6 +196,8 @@ function ClusterCard({ cluster, index, isRevisiting }: { cluster: ClusterCardDat
         <span className="cluster-time">{cluster.timeWindow}</span>
         <Users size={11} style={{ color: 'var(--muted)', flexShrink: 0, marginLeft: 10 }} />
         <span className="cluster-time">{cluster.entities.length} entities</span>
+        <AlertOctagon size={11} style={{ color: 'var(--muted)', flexShrink: 0, marginLeft: 10 }} />
+        <span className="cluster-time">{cluster.anomalyCount} anomalies</span>
       </div>
 
       {/* ── Anomalies in this cluster ── */}
@@ -347,8 +351,15 @@ export default function AnomalyView({
 
       {/* ── Cluster Cards ── */}
       <div className="anomaly-clusters-section">
-        <div className="anomaly-section-eyebrow" style={{ marginBottom: 12 }}>
-          Correlation Engine — Incident Clusters
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 12 }}>
+          <div className="anomaly-section-eyebrow" style={{ marginBottom: 0 }}>
+            Correlation Engine — Incident Clusters
+          </div>
+          {clusterCards.length > 0 && (
+            <span style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>
+              {anomalies.length} anomalies detected · {clusterCards.reduce((sum, c) => sum + c.anomalyCount, 0)} clustered across {clusterCards.length} clusters
+            </span>
+          )}
         </div>
         {isLoading && clusterCards.length === 0 ? (
           <div style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 12, padding: 20 }}>
