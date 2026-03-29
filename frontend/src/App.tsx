@@ -485,11 +485,6 @@ function App() {
             <span className="tag-value">Cyber Incident Response in Banking</span>
             <span className="tag-label">Problem Statement</span>
           </div>
-          <span className="topbar-sep" />
-          <div className="topbar-tag right">
-            <span className="tag-value">HACK-O-HIRE 2026</span>
-            <span className="tag-label">Barclays</span>
-          </div>
         </div>
       </nav>
 

@@ -56,7 +56,7 @@ function buildScatterData(
   const offset = normalDocs.length
   const anomalous: ChartPoint[] = anomalies.map((a, idx) => ({
     x: offset + idx,
-    y: a.confidence_score != null ? Math.min(a.confidence_score, 1) : Math.min(a.anomaly_score, 1),
+    y: (a.confidence_score != null ? Math.min(a.confidence_score, 1) : Math.min(a.anomaly_score, 1)) * 100,
     entity: a.entity,
     type: 'anomaly' as const,
   }))
@@ -181,14 +181,9 @@ function ClusterCard({ cluster, index, isRevisiting }: { cluster: ClusterCardDat
             <div className="cluster-label">{cluster.label}</div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span className="cluster-confidence-badge" style={{ color }}>
-            {cluster.confidencePercentile}
-          </span>
-          <span className="cluster-severity-badge" style={{ background: `${color}18`, color, borderColor: `${color}40` }}>
-            {cluster.severity.toUpperCase()}
-          </span>
-        </div>
+        <span className="cluster-severity-badge" style={{ background: `${color}18`, color, borderColor: `${color}40` }}>
+          {cluster.severity.toUpperCase()}
+        </span>
       </div>
 
       <div className="cluster-meta-row">
@@ -239,7 +234,7 @@ function CustomTooltip({ active, payload }: RechartsTooltipProps) {
   return (
     <div className="scatter-tooltip">
       <div className="scatter-tooltip-entity">{d.entity}</div>
-      <div className="scatter-tooltip-row"><span>Percentile</span><span style={{ color: '#72edc7' }}>{(d.y * 100).toFixed(1)}%</span></div>
+      <div className="scatter-tooltip-row"><span>Percentile</span><span style={{ color: '#72edc7' }}>{d.y.toFixed(1)}</span></div>
     </div>
   )
 }
@@ -273,7 +268,7 @@ export default function AnomalyView({
 
   // Compute y-axis max
   const allY = [...normal, ...anomalous].map((p) => p.y)
-  const maxY = allY.length > 0 ? Math.min(Math.max(...allY) + 0.1, 1) : 1
+  const maxY = allY.length > 0 ? Math.min(Math.max(...allY) + 10, 100) : 100
 
   return (
     <div className="anomaly-view">
@@ -328,11 +323,11 @@ export default function AnomalyView({
                 tick={{ fill: '#6b8a9a', fontSize: 10, fontFamily: 'var(--font-mono)' }}
                 tickLine={false}
                 axisLine={false}
-                tickFormatter={(v: number) => v.toFixed(1)}
+                tickFormatter={(v: number) => v.toFixed(0)}
               />
               <Tooltip content={<CustomTooltip />} cursor={false} isAnimationActive={false} />
               <ReferenceLine
-                y={0.65}
+                y={65}
                 stroke="#f5b86b"
                 strokeDasharray="5 4"
                 strokeWidth={1.5}
