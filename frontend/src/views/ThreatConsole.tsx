@@ -665,6 +665,7 @@ export default function ThreatConsole() {
       key="review"
       playbookData={rawPlaybookData}
       isLoading={activePhase === 'playbook'}
+      playbookPhase={playbookPhase}
       approvedStepIds={approvedStepIds}
       onToggleStep={handleToggleStep}
       onSelectAll={handleSelectAll}

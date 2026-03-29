@@ -230,7 +230,6 @@ export default function NormalizationView({
   sseEvents,
   ingestResult,
   ecsRecords,
-  ecsTotal,
   isLoading,
 }: NormalizationViewProps) {
   const logsProcessed = ingestResult?.records_processed ?? (isLoading ? 0 : ecsRecords.length)

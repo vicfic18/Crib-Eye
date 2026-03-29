@@ -1,16 +1,103 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { CheckSquare, Square, ShieldCheck, ChevronDown, ChevronRight, Terminal, Loader } from 'lucide-react'
+import { CheckSquare, Square, ShieldCheck, ChevronDown, ChevronRight, Terminal, CheckCircle2, Circle, Loader2 } from 'lucide-react'
 import type { PlaybookData, PlaybookStep } from './ThreatConsole'
+
+/* ── LangGraph stage definitions (mirrors PlaybookView) ── */
+const PLAYBOOK_STAGES: { key: string; label: string; sublabel: string }[] = [
+  { key: 'gather_context',         label: 'Gather Context',  sublabel: 'Fetching clusters & MITRE data' },
+  { key: 'synthesize',             label: 'Synthesise',      sublabel: 'Building incident narrative' },
+  { key: 'plan_response',          label: 'Plan Response',   sublabel: 'Creating remediation steps' },
+  { key: 'ground_and_verify',      label: 'Ground & Verify', sublabel: 'Checking evidence citations' },
+  { key: 'correct_with_grounding', label: 'Correct',         sublabel: 'Correcting hallucinated IDs' },
+  { key: 'assemble',               label: 'Assemble',        sublabel: 'Finalising playbook report' },
+]
 
 interface MitigationReviewViewProps {
   playbookData: PlaybookData | null
   isLoading?: boolean
+  playbookPhase?: string | null
   approvedStepIds: Set<number>
   onToggleStep: (id: number) => void
   onSelectAll: () => void
   onDeselectAll: () => void
   onProceed: () => void
+}
+
+/* ─────────────────────────────────────────
+   Live Stage Progress (shown while loading)
+───────────────────────────────────────── */
+function MitigationProgressBar({ currentPhase }: { currentPhase: string | null | undefined }) {
+  const activeIndex = PLAYBOOK_STAGES.findIndex((s) => s.key === currentPhase)
+
+  return (
+    <motion.div
+      className="mrl-wrap"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: [0.4, 0, 0.2, 1] }}
+    >
+      {/* Header */}
+      <div className="mrl-header">
+        <Loader2 size={13} className="mrl-header-spinner" />
+        <span className="mrl-header-title">Generating Incident Playbook</span>
+      </div>
+      <p className="mrl-subtext">
+        Analysing clusters · building attack narrative · planning remediation steps
+      </p>
+
+      {/* Stage list */}
+      <div className="mrl-stages">
+        {PLAYBOOK_STAGES.map((stage, idx) => {
+          const isDone    = activeIndex >= 0 && idx < activeIndex
+          const isActive  = idx === activeIndex
+          const isPending = !isDone && !isActive
+
+          return (
+            <div key={stage.key} className="mrl-row">
+              {idx > 0 && (
+                <div className={`mrl-connector ${isDone ? 'done' : isActive ? 'active' : ''}`} />
+              )}
+              <div className={`mrl-stage ${isActive ? 'active' : isDone ? 'done' : 'pending'}`}>
+                <div className={`mrl-icon ${isActive ? 'active' : isDone ? 'done' : 'pending'}`}>
+                  {isDone    && <CheckCircle2 size={13} />}
+                  {isActive  && <Loader2 size={13} className="mrl-spin" />}
+                  {isPending && <Circle size={13} />}
+                </div>
+                <div className="mrl-labels">
+                  <span className={`mrl-label ${isActive ? 'active' : isDone ? 'done' : ''}`}>
+                    {stage.label}
+                  </span>
+                  <span className={`mrl-sublabel ${isActive ? 'active' : ''}`}>
+                    {isDone ? 'Complete' : stage.sublabel}
+                  </span>
+                </div>
+                {isActive && (
+                  <motion.span
+                    className="mrl-badge running"
+                    initial={{ opacity: 0, scale: 0.85 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                  >
+                    RUNNING
+                  </motion.span>
+                )}
+                {isDone && <span className="mrl-badge done">DONE</span>}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Token / activity hint */}
+      <div className="mrl-callout">
+        <span className="mrl-callout-dot" />
+        <span>
+          <strong>Evidence Grounding</strong> — all citation IDs are verified against
+          Elasticsearch after synthesis. Hallucinated references are auto-corrected.
+        </span>
+      </div>
+    </motion.div>
+  )
 }
 
 function StepCard({
@@ -106,6 +193,7 @@ function StepCard({
 export default function MitigationReviewView({
   playbookData,
   isLoading = false,
+  playbookPhase,
   approvedStepIds,
   onToggleStep,
   onSelectAll,
@@ -123,20 +211,11 @@ export default function MitigationReviewView({
     else onSelectAll()
   }
 
-  // Show loader while playbook is being generated
+  // Show rich progress bar while playbook is being generated
   if (isLoading) {
     return (
       <div className="mr-view" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, color: 'var(--muted)' }}
-        >
-          <Loader size={28} style={{ animation: 'pb-spin-anim 1.2s linear infinite', color: '#72edc7' }} />
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--muted)' }}>
-            Generating remediation steps…
-          </span>
-        </motion.div>
+        <MitigationProgressBar currentPhase={playbookPhase} />
       </div>
     )
   }
