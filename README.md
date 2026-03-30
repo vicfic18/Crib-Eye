@@ -1,10 +1,10 @@
-# Crib Eye
+# Crib Eyes
 
 >  Logs in, analysis done, response playbook out.
 
 CribEyes is a local autonomous cyber incident response tool that ingests telemetry SIEM and
 EDR systems to detect anomalous behavior and generate automated incident response
-guidance. The system normalizes heterogeneous security logs into the ECS format to enable
+guidance. The system *normalizes heterogeneous security logs* into the ECS format to enable
 uniﬁed analysis across endpoint, identity, cloud, and network domains.
 
 A feature engineering pipeline converts normalized events into behavioral vectors
@@ -14,8 +14,8 @@ potential threats. Multi dimensional clustering is done by kill chain coherence 
 calculated coherence score.
 
 Detected anomalies are enriched with threat intelligence and mapped to adversary behaviors
-using MITRE ATT&CK. LLM powered agents then produces contextualized response action
-plans aligned with SOC best practices. The platform is designed to be SIEM-agnostic, scalable
+using MITRE ATT&CK. LLM powered agents then produces contextualized *response action
+plans* aligned with SOC best practices. The platform is designed to be SIEM-agnostic, scalable
 to high-volume telemetry, and secure for sensitive log processing, making it suitable for
 modern Security Operations Centers seeking AI-assisted detection and triage.
 
